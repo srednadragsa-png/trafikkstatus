@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Togstatus Åneby</title>
+  <style>
+    :root {
+      --bg: #0e131a;
+      --panel: #161e29;
+      --panel-2: #1d2735;
+      --text: #eef3f8;
+      --muted: #9fb0c3;
+      --line: #2b384a;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --bus: #eab308;
+      --r30: #16a34a;
+      --r31: #2563eb;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .wrap { max-width: 1140px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .meta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; color: var(--muted); font-size: 0.9rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .seg {
+      display: inline-flex; background: var(--panel); border: 1px solid var(--line);
+      border-radius: 10px; padding: 3px; gap: 3px;
+    }
+    button {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+      border-radius: 8px; padding: 8px 12px; cursor: pointer; font-size: 0.9rem;
+    }
+    button:hover { border-color: #4b6280; }
+    .seg button { border: 0; background: transparent; color: var(--muted); font-weight: 600; padding: 7px 14px; }
+    .seg button.active { background: var(--panel-2); color: var(--text); border: 1px solid var(--accent); }
+    #globalStatus {
+      margin-bottom: 14px; padding: 10px 12px; border-radius: 8px;
+      background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 0.9rem;
+    }
+    #globalStatus.err { border-color: var(--bad); color: #fecaca; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px;
+    }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .card-head h2 { margin: 0; font-size: 1.08rem; }
+    .banner {
+      padding: 10px 12px; border-radius: 8px; font-weight: 600; margin-bottom: 12px;
+      background: var(--panel-2); border-left: 4px solid var(--muted);
+    }
+    .banner.ok { border-left-color: var(--ok); }
+    .banner.warn { border-left-color: var(--warn); }
+    .banner.bad { border-left-color: var(--bad); }
+    .row {
+      display: grid; grid-template-columns: 112px 1fr auto; gap: 10px; align-items: start;
+      padding: 10px 0; border-top: 1px solid var(--line);
+    }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 0.8rem;
+      color: #fff; margin-right: 6px;
+    }
+    .badge.R30 { background: var(--r30); }
+    .badge.R31 { background: var(--r31); }
+    .badge.busline { background: #b45309; color: #fef3c7; }
+    .badge.other { background: #475569; }
+    .badge.bus {
+      display: inline-block; margin-top: 4px; padding: 2px 6px; border-radius: 5px;
+      font-size: 0.72rem; font-weight: 700; background: var(--bus); color: #111827;
+    }
+    .sub { color: var(--muted); font-size: 0.85rem; }
+    .sit { color: #fde68a; font-size: 0.8rem; margin-top: 4px; }
+    .diff { color: #93c5fd; font-size: 0.78rem; margin-top: 3px; }
+    .station-sits {
+      margin-bottom: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+      font-size: 0.82rem;
+    }
+    .tag-mini {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      vertical-align: middle;
+    }
+    .tag-rt { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+    .tag-sched { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
+    .tag-uncertain { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+    .tag-track-change { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .late { color: var(--warn); font-weight: 600; }
+    .cancelled { color: var(--bad); font-weight: 700; text-decoration: line-through; }
+    .status-cancel { color: var(--bad); font-weight: 700; }
+    .more-btn {
+      width: 100%;
+      margin-top: 10px;
+      background: var(--panel-2);
+      color: var(--muted);
+      border: 1px dashed var(--line);
+      font-weight: 600;
+    }
+    .more-btn:hover {
+      color: var(--text);
+      border-color: var(--accent);
+    }
+    details {
+      margin-top: 18px; background: var(--panel); border: 1px solid var(--line);
+      border-radius: 12px; padding: 14px;
+    }
+    pre {
+      margin: 10px 0 0; padding: 12px; background: var(--bg); border-radius: 8px;
+      overflow: auto; font-size: 0.8rem; color: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1 id="pageTitle">Togstatus Åneby</h1>
+        <div class="meta">
+          <span id="clock">--:--:--</span>
+          <span>•</span>
+          <span>Oppdateres om <strong id="countdown">60</strong>s</span>
+          <span>•</span>
+          <span id="modeInfo" class="sub">R30/R31 • Neste 5 timer</span>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="seg" role="group" aria-label="Transportmiddel">
+          <button id="trainBtn" type="button" class="active">Tog</button>
+          <button id="busBtn" type="button">Buss</button>
+        </div>
+        <button id="refreshBtn" type="button">Oppdater nå</button>
+      </div>
+    </header>
+
+    <div id="globalStatus">Starter…</div>
+
+    <div id="boardGrid" class="grid"></div>
+
+    <details>
+      <summary>Feilsøking (API)</summary>
+      <pre id="debugOut">Ingen data ennå.</pre>
+    </details>
+  </div>
+
+  <script>
+    const ENDPOINT = "https://api.entur.io/journey-planner/v3/graphql";
+    const CLIENT_NAME = "privat-aneby-togstatus";
+    const OSLO_ID = "NSR:StopPlace:59872";
+    const ANEBY_ID = "NSR:StopPlace:502";
+    const FIVE_HOURS_SEC = 5 * 60 * 60;
+    const PAGE_SIZE = 10;
+
+    // Destinasjoner som filtreres bort på Åneby → Oslo
+    const EXCLUDE_ANEBY_DEST_RE = /hellerudhaugen|kongskog|brandbu|jaren|gran|lunner|hadeland|roå|movatn|gjelleråsen/i;
+    const TO_OSLO_DEST_RE = /oslo|bussterminalen|jernbanetorget|carl berner/i;
+
+    // Buss-stoppesteder og ønskede linjer
+    const BUS_STOPS = {
+      anebyToOslo: {
+        id: "NSR:StopPlace:4771",
+        title: "Fra Åneby → Oslo",
+        lines: ["126", "390", "390E"],
+        limit: 120,
+        direction: "toOslo"
+      },
+      osloBussterminal: {
+        id: "NSR:StopPlace:58293",
+        title: "Oslo Bussterminal",
+        lines: ["126", "390", "390E"],
+        limit: 1000,
+        direction: "osloHub"
+      },
+      carlBerner: {
+        id: "NSR:StopPlace:58189",
+        title: "Carl Berners plass",
+        lines: ["126", "390", "390E"],
+        limit: 800,
+        direction: "osloHub"
+      }
+    };
+
+    // Skru til true når proxy.py har gyldig Bane NOR-nøkkel og feed-URL
+    const ENABLE_BANENOR = false;
+    const BANENOR_PROXY = "http://localhost:8001/api/banenor";
+
+    let mode = "train"; // "train" | "bus"
+    let countdown = 60;
+    const visibleCounts = {};
+    const lastRendered = {};
+
+    const statusEl = document.getElementById("globalStatus");
+    const debugEl = document.getElementById("debugOut");
+    const gridEl = document.getElementById("boardGrid");
+
+    const fmtTime = (iso) => iso
+      ? new Date(iso).toLocaleTimeString("nb-NO", { hour: "2-digit", minute: "2-digit" })
+      : "--:--";
+
+    function buildCardsLayout() {
+      if (mode === "train") {
+        document.getElementById("pageTitle").textContent = "Togstatus Åneby";
+        document.getElementById("modeInfo").textContent = "R30/R31 • Neste 5 timer";
+        gridEl.innerHTML = `
+          <section class="card">
+            <div class="card-head">
+              <h2>Oslo S → Åneby</h2>
+              <span class="sub">${OSLO_ID}</span>
+            </div>
+            <div id="toBanner" class="banner">Laster…</div>
+            <div id="toList"></div>
+          </section>
+          <section class="card">
+            <div class="card-head">
+              <h2>Fra Åneby</h2>
+              <span class="sub">Kun mot Oslo S</span>
+            </div>
+            <div id="fromBanner" class="banner">Laster…</div>
+            <div id="fromList"></div>
+          </section>
+        `;
+      } else {
+        document.getElementById("pageTitle").textContent = "Bussstatus Åneby / Oslo";
+        document.getElementById("modeInfo").textContent = "126, 390, 390E • Neste 5 timer";
+        gridEl.innerHTML = `
+          <section class="card">
+            <div class="card-head">
+              <h2>${BUS_STOPS.anebyToOslo.title}</h2>
+              <span class="sub">126, 390, 390E</span>
+            </div>
+            <div id="busAnebyBanner" class="banner">Laster…</div>
+            <div id="busAnebyList"></div>
+          </section>
+          <section class="card">
+            <div class="card-head">
+              <h2>${BUS_STOPS.osloBussterminal.title}</h2>
+              <span class="sub">126, 390, 390E</span>
+            </div>
+            <div id="busTermBanner" class="banner">Laster…</div>
+            <div id="busTermList"></div>
+          </section>
+          <section class="card">
+            <div class="card-head">
+              <h2>${BUS_STOPS.carlBerner.title}</h2>
+              <span class="sub">126, 390, 390E</span>
+            </div>
+            <div id="busCarlBanner" class="banner">Laster…</div>
+            <div id="busCarlList"></div>
+          </section>
+        `;
+      }
+    }
+
+    async function fetchStop(stopId, limit, modes = ["rail", "bus"]) {
+      const modeList = modes.join(", ");
+      const query = `{
+        stopPlace(id: "${stopId}") {
+          name
+          situations {
+            summary { value }
+            description { value }
+          }
+          estimatedCalls(
+            timeRange: ${FIVE_HOURS_SEC},
+            numberOfDepartures: ${limit},
+            includeCancelledTrips: true,
+            whiteListedModes: [${modeList}]
+          ) {
+            realtime
+            predictionInaccurate
+            aimedDepartureTime
+            expectedDepartureTime
+            cancellation
+            quay { publicCode }
+            scheduledQuay { publicCode }
+            destinationDisplay { frontText }
+            situations {
+              summary { value }
+              description { value }
+            }
+            serviceJourney {
+              journeyPattern {
+                line {
+                  publicCode
+                  transportMode
+                }
+              }
+            }
+          }
+        }
+      }`;
+
+      const res = await fetch(ENDPOINT, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "ET-Client-Name": CLIENT_NAME
+        },
+        body: JSON.stringify({ query })
+      });
+
+      if (!res.ok) throw new Error(`HTTP ${res.status} fra Entur`);
+      const json = await res.json();
+      if (json.errors && json.errors.length) {
+        throw new Error(json.errors[0].message);
+      }
+
+      const sp = json.data?.stopPlace;
+      return {
+        name: sp?.name || stopId,
+        calls: sp?.estimatedCalls || [],
+        stationSituations: extractSituations(sp?.situations)
+      };
+    }
+
+    async function fetchBanenor(station) {
+      const res = await fetch(`${BANENOR_PROXY}?station=${encodeURIComponent(station)}`);
+      if (!res.ok) throw new Error(`Proxy HTTP ${res.status}`);
+      const data = await res.json();
+      return Array.isArray(data?.departures) ? data.departures : [];
+    }
+
+    function mergeSources(enturItems, banenorItems) {
+      if (!Array.isArray(banenorItems) || !banenorItems.length) {
+        return enturItems.map((e) => ({ ...e, conflict: null }));
+      }
+      const WINDOW_MS = 2 * 60 * 1000;
+
+      return enturItems.map((e) => {
+        const eMs = new Date(e.expected || e.aimed).getTime();
+        const match = banenorItems.find((b) => {
+          const bMs = new Date(b.expected || b.aimed).getTime();
+          return (!b.line || b.line === e.line) && Math.abs(bMs - eMs) <= WINDOW_MS;
+        });
+
+        if (!match) return { ...e, conflict: null };
+
+        const bMs = new Date(match.expected || match.aimed).getTime();
+        const diffMin = Math.round((bMs - eMs) / 60000);
+        const trackDiff = Boolean(e.track && match.track && String(e.track) !== String(match.track));
+        const cancelDiff = Boolean(e.cancelled) !== Boolean(match.cancelled);
+
+        const conflict = (Math.abs(diffMin) >= 2 || trackDiff || cancelDiff)
+          ? {
+              diffMin,
+              banenorTime: match.expected || match.aimed,
+              banenorTrack: match.track || "",
+              banenorCancelled: Boolean(match.cancelled)
+            }
+          : null;
+
+        return { ...e, conflict };
+      });
+    }
+
+    function extractSituations(list) {
+      if (!Array.isArray(list)) return [];
+      return list
+        .map((s) => s?.summary?.[0]?.value || s?.description?.[0]?.value || "")
+        .map((t) => t.trim())
+        .filter(Boolean);
+    }
+
+    function isReplacementBus(modeVal, situations) {
+      const m = (modeVal || "").toLowerCase();
+      if (m === "bus" || m === "coach") return true;
+      const text = situations.join(" ").toLowerCase();
+      return /buss for tog|erstattet med buss|erstatningsbuss|replacement/i.test(text);
+    }
+
+    const isSouthbound = (dest) => /oslo/i.test(dest || "");
+    const isGjovikLineDest = (dest) => /gjøvik|jaren|hakadal|åneby/i.test(dest || "");
+
+    function mapCall(c) {
+      const lineObj = c.serviceJourney?.journeyPattern?.line;
+      const line = (lineObj?.publicCode || "").trim();
+      const transportMode = lineObj?.transportMode || "";
+      const situations = extractSituations(c.situations);
+      const busReplacement = mode === "train" && isReplacementBus(transportMode, situations);
+      const aimedMs = new Date(c.aimedDepartureTime).getTime();
+      const expMs = new Date(c.expectedDepartureTime).getTime();
+      const track = c.quay?.publicCode || "";
+      const scheduledTrack = c.scheduledQuay?.publicCode || "";
+      const trackChanged = Boolean(track && scheduledTrack && track !== scheduledTrack);
+
+      return {
+        line,
+        mode: transportMode,
+        realtime: Boolean(c.realtime),
+        predictionInaccurate: Boolean(c.predictionInaccurate),
+        aimed: c.aimedDepartureTime,
+        expected: c.expectedDepartureTime,
+        delayMin: Math.round((expMs - aimedMs) / 60000),
+        cancelled: Boolean(c.cancellation),
+        busReplacement,
+        situations,
+        track,
+        scheduledTrack,
+        trackChanged,
+        destination: c.destinationDisplay?.frontText || ""
+      };
+    }
+
+    function lineBadge(code, busReplacement) {
+      const isTrainLine = code === "R30" || code === "R31";
+      const cls = isTrainLine ? code : (mode === "bus" ? "busline" : "other");
+      const label = code || (busReplacement ? "BUSS" : "?");
+      const busTag = busReplacement ? `<div class="badge bus">BUSS FOR TOG</div>` : "";
+      return `<span class="badge ${cls}">${label}</span>${busTag}`;
+    }
+
+    function renderRows(containerId, bannerId, items, emptyText, stationSituations = []) {
+      const container = document.getElementById(containerId);
+      const banner = document.getElementById(bannerId);
+
+      if (!(containerId in visibleCounts)) visibleCounts[containerId] = PAGE_SIZE;
+      lastRendered[containerId] = { items, emptyText, stationSituations };
+
+      const stationSitHtml = stationSituations.length
+        ? `<div class="station-sits"><strong>Stasjonsmelding:</strong> ${stationSituations.join(" • ")}</div>`
+        : "";
+
+      if (!items.length) {
+        banner.className = "banner warn";
+        banner.textContent = emptyText;
+        container.innerHTML = stationSitHtml;
+        return;
+      }
+
+      const hasCancelled = items.some((x) => x.cancelled);
+      const hasBus = items.some((x) => x.busReplacement);
+      const hasLate = items.some((x) => x.delayMin >= 3);
+      const hasTrackChange = items.some((x) => x.trackChanged);
+
+      banner.className = `banner ${hasCancelled ? "bad" : (hasBus || hasLate || hasTrackChange) ? "warn" : "ok"}`;
+      banner.textContent = hasCancelled
+        ? "Avvik: En eller flere avganger er innstilt"
+        : hasBus
+          ? "Buss for tog registrert på én eller flere avganger"
+          : hasTrackChange
+            ? "Sporbytte registrert på én eller flere avganger"
+            : hasLate
+              ? "Forsinkelse registrert på én eller flere avganger"
+              : mode === "bus"
+                ? "Bussene går som planlagt"
+                : "Toget går som planlagt";
+
+      const limit = visibleCounts[containerId];
+      const visibleItems = items.slice(0, limit);
+      const remaining = items.length - visibleItems.length;
+
+      const rowsHtml = visibleItems.map((x) => {
+        const sitHtml = x.situations.length
+          ? `<div class="sit">${x.situations.join(" • ")}</div>`
+          : "";
+
+        const c = x.conflict;
+        const diffParts = [];
+        if (c) {
+          if (Math.abs(c.diffMin) >= 2) {
+            const sign = c.diffMin > 0 ? `+${c.diffMin}` : `${c.diffMin}`;
+            diffParts.push(`Bane NOR ${fmtTime(c.banenorTime)} (${sign} min)`);
+          }
+          if (c.banenorTrack && c.banenorTrack !== x.track) {
+            diffParts.push(`BN spor ${c.banenorTrack}`);
+          }
+          if (c.banenorCancelled !== Boolean(x.cancelled)) {
+            diffParts.push(c.banenorCancelled ? "BN: Innstilt" : "BN: Ikke innstilt");
+          }
+        }
+        const diffHtml = diffParts.length ? `<div class="diff">Avvik: ${diffParts.join(" • ")}</div>` : "";
+
+        const rtTag = x.realtime
+          ? `<span class="tag-mini tag-rt">Sanntid</span>`
+          : `<span class="tag-mini tag-sched">Rutetabell</span>`;
+        const uncertainTag = x.predictionInaccurate
+          ? `<span class="tag-mini tag-uncertain">Usikker</span>`
+          : "";
+        const trackLabel = mode === "bus" ? "Pl." : "Sp.";
+        const trackHtml = x.track
+          ? `<div class="sub">${trackLabel} ${x.track}${x.trackChanged ? ` <span class="tag-mini tag-track-change">var ${x.scheduledTrack}</span>` : ""}</div>`
+          : "";
+
+        const statusText = x.cancelled
+          ? "Innstilt"
+          : x.busReplacement
+            ? "Buss for tog"
+            : x.delayMin >= 1
+              ? `+${x.delayMin} min`
+              : "I rute";
+        const statusCls = x.cancelled
+          ? "status-cancel"
+          : (x.busReplacement || x.delayMin >= 3) ? "late" : "sub";
+
+        return `
+          <div class="row">
+            <div>${lineBadge(x.line, x.busReplacement)}${trackHtml}</div>
+            <div>
+              <div class="${x.cancelled ? "cancelled" : ""}">
+                <strong>${fmtTime(x.expected)}</strong>
+                ${x.delayMin >= 1 ? `<span class="sub">(plan ${fmtTime(x.aimed)})</span>` : ""}
+                ${rtTag}${uncertainTag}
+              </div>
+              <div class="sub">${x.destination}</div>
+              ${sitHtml}
+              ${diffHtml}
+            </div>
+            <div class="${statusCls}">${statusText}</div>
+          </div>
+        `;
+      }).join("");
+
+      const moreBtnHtml = remaining > 0
+        ? `<button type="button" class="more-btn" data-more-for="${containerId}">+ Vis ${Math.min(PAGE_SIZE, remaining)} til (${remaining} gjenstår)</button>`
+        : "";
+
+      container.innerHTML = stationSitHtml + rowsHtml + moreBtnHtml;
+    }
+
+    function filterBusCalls(calls, cfg) {
+      const allowed = new Set(cfg.lines.map((l) => l.toUpperCase()));
+      return calls
+        .map(mapCall)
+        .filter((x) => allowed.has(x.line.toUpperCase()))
+        .filter((x) => {
+          const code = x.line.toUpperCase();
+          const dest = (x.destination || "").trim();
+
+          if (code === "390" && /nittedal\s+sentrum/i.test(dest)) {
+            return false;
+          }
+
+          if (cfg.direction === "osloHub") {
+            return true;
+          }
+
+          if (EXCLUDE_ANEBY_DEST_RE.test(dest)) return false;
+          if (cfg.direction === "toOslo") return TO_OSLO_DEST_RE.test(dest);
+          return true;
+        })
+        .sort((a, b) => new Date(a.expected) - new Date(b.expected));
+    }
+
+    async function loadAll() {
+      buildCardsLayout();
+      statusEl.className = "";
+      statusEl.textContent = "Henter avganger fra api.entur.io…";
+      const debug = { fetchedAt: new Date().toISOString(), mode, banenorEnabled: ENABLE_BANENOR, counts: {}, banenorErrors: [] };
+
+      try {
+        if (mode === "train") {
+          const [osloData, anebyData] = await Promise.all([
+            fetchStop(OSLO_ID, 400, ["rail", "bus"]),
+            fetchStop(ANEBY_ID, 60, ["rail", "bus"])
+          ]);
+
+          let bnOslo = [];
+          let bnAneby = [];
+          if (ENABLE_BANENOR) {
+            const [bnOsloRes, bnAnebyRes] = await Promise.allSettled([
+              fetchBanenor("OSL"),
+              fetchBanenor("ANB")
+            ]);
+            bnOslo = bnOsloRes.status === "fulfilled" ? bnOsloRes.value : [];
+            bnAneby = bnAnebyRes.status === "fulfilled" ? bnAnebyRes.value : [];
+            if (bnOsloRes.status === "rejected") debug.banenorErrors.push(`OSL: ${bnOsloRes.reason.message}`);
+            if (bnAnebyRes.status === "rejected") debug.banenorErrors.push(`ANB: ${bnAnebyRes.reason.message}`);
+          }
+
+          debug.counts = { oslo: osloData.calls.length, aneby: anebyData.calls.length };
+
+          const osloItems = mergeSources(
+            osloData.calls
+              .map(mapCall)
+              .filter((x) => x.line === "R30" || x.line === "R31" || (x.busReplacement && isGjovikLineDest(x.destination)))
+              .sort((a, b) => new Date(a.expected) - new Date(b.expected)),
+            bnOslo
+          );
+
+          const anebyItems = mergeSources(
+            anebyData.calls
+              .map(mapCall)
+              .filter((x) => isSouthbound(x.destination))
+              .filter((x) => x.line === "R30" || x.line === "R31" || x.busReplacement || x.cancelled)
+              .sort((a, b) => new Date(a.expected) - new Date(b.expected)),
+            bnAneby
+          );
+
+          renderRows("toList", "toBanner", osloItems, "Ingen R30/R31-avganger funnet fra Oslo S neste 5 timer", osloData.stationSituations);
+          renderRows("fromList", "fromBanner", anebyItems, "Ingen R30/R31-avganger mot Oslo S funnet fra Åneby", anebyData.stationSituations);
+
+          const bnSuffix = ENABLE_BANENOR && !debug.banenorErrors.length ? " • Bane NOR aktiv" : "";
+          statusEl.textContent = `Sist oppdatert ${new Date().toLocaleTimeString("nb-NO")} • ${osloData.calls.length} fra Oslo S og ${anebyData.calls.length} fra Åneby${bnSuffix}.`;
+        } else {
+          const [anebyBus, termBus, carlBus] = await Promise.all([
+            fetchStop(BUS_STOPS.anebyToOslo.id, BUS_STOPS.anebyToOslo.limit, ["bus"]),
+            fetchStop(BUS_STOPS.osloBussterminal.id, BUS_STOPS.osloBussterminal.limit, ["bus"]),
+            fetchStop(BUS_STOPS.carlBerner.id, BUS_STOPS.carlBerner.limit, ["bus"])
+          ]);
+
+          debug.counts = {
+            anebyToOslo: anebyBus.calls.length,
+            osloBussterminal: termBus.calls.length,
+            carlBerner: carlBus.calls.length
+          };
+
+          const anebyItems = filterBusCalls(anebyBus.calls, BUS_STOPS.anebyToOslo);
+          const termItems = filterBusCalls(termBus.calls, BUS_STOPS.osloBussterminal);
+          const carlItems = filterBusCalls(carlBus.calls, BUS_STOPS.carlBerner);
+
+          renderRows("busAnebyList", "busAnebyBanner", anebyItems, "Ingen 126/390/390E-avganger mot Oslo funnet", anebyBus.stationSituations);
+          renderRows("busTermList", "busTermBanner", termItems, "Ingen 126/390/390E-avganger funnet på Oslo Bussterminal", termBus.stationSituations);
+          renderRows("busCarlList", "busCarlBanner", carlItems, "Ingen 126/390/390E-avganger funnet på Carl Berners plass", carlBus.stationSituations);
+
+          statusEl.textContent = `Sist oppdatert ${new Date().toLocaleTimeString("nb-NO")} • Buss-visning aktiv (126, 390, 390E).`;
+        }
+      } catch (err) {
+        statusEl.className = "err";
+        statusEl.textContent = `Feil mot Entur: ${err.message}`;
+        debug.error = String(err);
+      }
+
+      debugEl.textContent = JSON.stringify(debug, null, 2);
+      countdown = 60;
+    }
+
+    function setMode(nextMode) {
+      if (mode === nextMode) return;
+      mode = nextMode;
+      Object.keys(visibleCounts).forEach((k) => delete visibleCounts[k]);
+      document.getElementById("trainBtn").classList.toggle("active", mode === "train");
+      document.getElementById("busBtn").classList.toggle("active", mode === "bus");
+      loadAll();
+    }
+
+    gridEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-more-for]");
+      if (!btn) return;
+      const id = btn.dataset.moreFor;
+      visibleCounts[id] = (visibleCounts[id] || PAGE_SIZE) + PAGE_SIZE;
+      const prev = lastRendered[id];
+      if (prev) {
+        renderRows(id, id.replace("List", "Banner"), prev.items, prev.emptyText, prev.stationSituations);
+      }
+    });
+
+    document.getElementById("trainBtn").addEventListener("click", () => setMode("train"));
+    document.getElementById("busBtn").addEventListener("click", () => setMode("bus"));
+    document.getElementById("refreshBtn").addEventListener("click", loadAll);
+
+    setInterval(() => {
+      document.getElementById("clock").textContent =
+        new Date().toLocaleTimeString("nb-NO", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      countdown = Math.max(0, countdown - 1);
+      document.getElementById("countdown").textContent = countdown;
+      if (countdown === 0) loadAll();
+    }, 1000);
+
+    loadAll();
+  </script>
+</body>
+</html>
