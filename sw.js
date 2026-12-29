@@ -1,4 +1,4 @@
-const CACHE_NAME = "togstatus-v1";
+const CACHE_NAME = "togstatus-v2";
 const SHELL = ["./", "./index.html", "./manifest.json"];
 
 self.addEventListener("install", (event) => {
