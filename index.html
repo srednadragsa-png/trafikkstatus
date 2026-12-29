@@ -289,19 +289,21 @@
         id: "NSR:StopPlace:58293",
         title: "Oslo Bussterminal",
         lines: ["126", "390", "390E"],
-        limit: 1000,
+        limit: 800,
         direction: "osloHub"
       },
       carlBerner: {
         id: "NSR:StopPlace:58189",
         title: "Carl Berners plass",
         lines: ["126", "390", "390E"],
-        limit: 800,
+        limit: 600,
         direction: "osloHub"
       }
     };
 
     let mode = "train"; // "train" | "bus"
+    let renderedMode = null;
+    let isLoading = false;
     let countdown = 60;
     const visibleCounts = {};
     const lastRendered = {};
@@ -319,6 +321,16 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;");
+
+    async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(url, { ...options, signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
 
     function renderGlobalAlerts(stationSitGroups, itemGroups) {
       const unique = new Set();
@@ -351,7 +363,10 @@
       `;
     }
 
-    function buildCardsLayout() {
+    function ensureCardsLayout() {
+      if (renderedMode === mode) return;
+      renderedMode = mode;
+
       if (mode === "train") {
         document.getElementById("pageTitle").textContent = "Togstatus Åneby";
         document.getElementById("modeInfo").textContent = "R30/R31 • Neste 5 timer";
@@ -415,20 +430,20 @@
           }
         }
       }`;
-      const res = await fetch(ENDPOINT, {
+      const res = await fetchWithTimeout(ENDPOINT, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "ET-Client-Name": CLIENT_NAME
         },
         body: JSON.stringify({ query })
-      });
+      }, 6000);
       if (!res.ok) return [];
       const json = await res.json();
       return extractSituations(json.data?.stopPlace?.situations);
     }
 
-    function buildStopQuery(stopId, limit, modes, includeJourneyCalls) {
+    function buildStopQuery(stopId, limit, modes, includeJourneyCalls = false) {
       const modeList = modes.join(", ");
       const journeyCallsBlock = includeJourneyCalls
         ? `
@@ -478,45 +493,49 @@
       }`;
     }
 
-    async function postEntur(query) {
-      const res = await fetch(ENDPOINT, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "ET-Client-Name": CLIENT_NAME
-        },
-        body: JSON.stringify({ query })
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status} fra Entur`);
-      return res.json();
+    async function postEntur(query, retries = 1) {
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+          const res = await fetchWithTimeout(ENDPOINT, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "ET-Client-Name": CLIENT_NAME
+            },
+            body: JSON.stringify({ query })
+          }, 8000);
+          if (!res.ok) throw new Error(`HTTP ${res.status} fra Entur`);
+          return await res.json();
+        } catch (err) {
+          if (attempt === retries) throw err;
+          await new Promise((r) => setTimeout(r, 600));
+        }
+      }
     }
 
     async function fetchStop(stopId, limit, modes = ["rail", "bus"]) {
-      let json = await postEntur(buildStopQuery(stopId, limit, modes, true));
-      let usedJourneyCalls = true;
-
+      const json = await postEntur(buildStopQuery(stopId, limit, modes, false));
       if (json.errors && json.errors.length) {
-        json = await postEntur(buildStopQuery(stopId, limit, modes, false));
-        usedJourneyCalls = false;
-        if (json.errors && json.errors.length) {
-          throw new Error(json.errors[0].message);
-        }
+        throw new Error(json.errors[0].message);
       }
 
       const sp = json.data?.stopPlace;
       const calls = sp?.estimatedCalls || [];
-      const withActuals = calls.filter((c) => extractLastPassed(c.serviceJourney?.estimatedCalls)).length;
 
       return {
         name: sp?.name || stopId,
         calls,
         stationSituations: extractSituations(sp?.situations),
-        journeyCallsMeta: { usedJourneyCalls, withActuals }
+        journeyCallsMeta: { usedJourneyCalls: false, withActuals: 0 }
       };
     }
 
     async function fetchBanenorJson() {
-      const res = await fetch(`${BANENOR_JSON_URL}?t=${Date.now()}`, { cache: "no-store" });
+      const res = await fetchWithTimeout(
+        `${BANENOR_JSON_URL}?t=${Date.now()}`,
+        { cache: "no-store" },
+        5000
+      );
       if (!res.ok) throw new Error(`banenor.json HTTP ${res.status}`);
       const data = await res.json();
       const generatedAt = data?.generatedAt ? new Date(data.generatedAt).getTime() : 0;
@@ -654,6 +673,7 @@
     function renderRows(containerId, bannerId, items, emptyText, stationSituations = []) {
       const container = document.getElementById(containerId);
       const banner = document.getElementById(bannerId);
+      if (!container || !banner) return;
 
       if (!(containerId in visibleCounts)) visibleCounts[containerId] = PAGE_SIZE;
       lastRendered[containerId] = { items, emptyText, stationSituations };
@@ -801,17 +821,17 @@
     }
 
     async function loadAll() {
-      buildCardsLayout();
+      if (isLoading) return;
+      isLoading = true;
+      ensureCardsLayout();
       statusEl.className = "";
-      statusEl.textContent = "Henter avganger fra api.entur.io…";
-      alertsEl.className = "";
-      alertsEl.innerHTML = "";
+      statusEl.textContent = "Oppdaterer avganger fra api.entur.io…";
       const debug = { fetchedAt: new Date().toISOString(), mode, banenorEnabled: ENABLE_BANENOR, counts: {}, actualsMeta: {}, banenorMeta: null, banenorErrors: [] };
 
       try {
         if (mode === "train") {
           const [osloData, anebyData, ...extraSitArrays] = await Promise.all([
-            fetchStop(OSLO_ID, 400, ["rail", "bus"]),
+            fetchStop(OSLO_ID, 200, ["rail", "bus"]),
             fetchStop(ANEBY_ID, 60, ["rail", "bus"]),
             ...EXTRA_RAIL_ALERT_STOPS.map((id) => fetchStopSituationsOnly(id).catch(() => []))
           ]);
@@ -894,12 +914,14 @@
         }
       } catch (err) {
         statusEl.className = "err";
-        statusEl.textContent = `Feil mot Entur: ${err.message}`;
+        const msg = err?.name === "AbortError" ? "Tidsavbrudd (Entur svarte ikke innen 8s)" : err.message;
+        statusEl.textContent = `Feil mot Entur: ${msg}`;
         debug.error = String(err);
+      } finally {
+        debugEl.textContent = JSON.stringify(debug, null, 2);
+        countdown = 60;
+        isLoading = false;
       }
-
-      debugEl.textContent = JSON.stringify(debug, null, 2);
-      countdown = 60;
     }
 
     function setMode(nextMode) {
@@ -925,6 +947,13 @@
     document.getElementById("trainBtn").addEventListener("click", () => setMode("train"));
     document.getElementById("busBtn").addEventListener("click", () => setMode("bus"));
     document.getElementById("refreshBtn").addEventListener("click", loadAll);
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        countdown = 60;
+        loadAll();
+      }
+    });
 
     setInterval(() => {
       document.getElementById("clock").textContent =
