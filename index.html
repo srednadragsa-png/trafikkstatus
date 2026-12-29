@@ -112,8 +112,9 @@
     }
     .sub { color: var(--muted); font-size: 0.85rem; }
     .pos { color: #7dd3fc; font-size: 0.8rem; margin-top: 3px; }
+    .incoming { color: #93c5fd; font-size: 0.8rem; margin-top: 3px; }
     .sit { color: #fde68a; font-size: 0.8rem; margin-top: 4px; }
-    .diff { color: #93c5fd; font-size: 0.78rem; margin-top: 3px; }
+    .diff { color: #fbbf24; font-size: 0.78rem; margin-top: 3px; }
     .station-sits {
       margin-bottom: 10px;
       padding: 8px 10px;
@@ -159,6 +160,20 @@
       margin: 10px 0 0; padding: 12px; background: var(--bg); border-radius: 8px;
       overflow: auto; font-size: 0.8rem; color: #cbd5e1;
     }
+    footer.disclaimer {
+      margin-top: 22px;
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 0.8rem;
+      line-height: 1.5;
+      text-align: center;
+    }
+    footer.disclaimer p { margin: 4px 0; }
+    footer.disclaimer a { color: var(--accent); text-decoration: none; }
+    footer.disclaimer a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
@@ -195,6 +210,20 @@
       <summary>Feilsøking (API)</summary>
       <pre id="debugOut">Ingen data ennå.</pre>
     </details>
+
+    <footer class="disclaimer">
+      <p>
+        <strong>Kilder og ansvarsfraskrivelse:</strong> Sanntidsavganger og avviksmeldinger er hentet fra
+        <a href="https://developer.entur.org/" target="_blank" rel="noopener">Entur Journey Planner v3</a>.
+        Supplerende togdata (innkommende tog og kryssjekk av tider/spor på Oslo S) inneholder data under
+        <a href="https://data.norge.no/nlod/no/2.0" target="_blank" rel="noopener">Norsk lisens for offentlige data (NLOD)</a>
+        tilgjengeliggjort av <a href="https://www.banenor.no/" target="_blank" rel="noopener">Bane NOR</a>.
+      </p>
+      <p>
+        Dette er en uoffisiell privat visningstjeneste. Dataene leveres «som de er» uten garanti for fullstendighet eller aktualitet –
+        sjekk alltid skjermer på stasjonen eller operatørens egne kanaler ved viktige reiser.
+      </p>
+    </footer>
   </div>
 
   <script>
@@ -226,6 +255,11 @@
     const FIVE_HOURS_SEC = 5 * 60 * 60;
     const PAGE_SIZE = 10;
 
+    // Bane NOR cache-fil generert av GitHub Actions
+    const ENABLE_BANENOR = true;
+    const BANENOR_JSON_URL = "./banenor.json";
+    const BANENOR_MAX_AGE_MIN = 30;
+
     // Destinasjoner som filtreres bort på Åneby → Oslo
     const EXCLUDE_ANEBY_DEST_RE = /hellerudhaugen|kongskog|brandbu|jaren|gran|lunner|hadeland|roå|movatn|gjelleråsen/i;
     const TO_OSLO_DEST_RE = /oslo|bussterminalen|jernbanetorget|carl berner/i;
@@ -254,10 +288,6 @@
         direction: "osloHub"
       }
     };
-
-    // Skru til true når proxy.py har gyldig Bane NOR-nøkkel og feed-URL
-    const ENABLE_BANENOR = false;
-    const BANENOR_PROXY = "http://localhost:8001/api/banenor";
 
     let mode = "train"; // "train" | "bus"
     let countdown = 60;
@@ -386,9 +416,19 @@
       return extractSituations(json.data?.stopPlace?.situations);
     }
 
-    async function fetchStop(stopId, limit, modes = ["rail", "bus"]) {
+    function buildStopQuery(stopId, limit, modes, includeJourneyCalls) {
       const modeList = modes.join(", ");
-      const query = `{
+      const journeyCallsBlock = includeJourneyCalls
+        ? `
+              estimatedCalls {
+                actualDepartureTime
+                actualArrivalTime
+                quay {
+                  stopPlace { name }
+                }
+              }`
+        : "";
+      return `{
         stopPlace(id: "${stopId}") {
           name
           situations {
@@ -419,19 +459,14 @@
                   publicCode
                   transportMode
                 }
-              }
-              passingTimes: estimatedCalls {
-                actualDepartureTime
-                actualArrivalTime
-                quay {
-                  stopPlace { name }
-                }
-              }
+              }${journeyCallsBlock}
             }
           }
         }
       }`;
+    }
 
+    async function postEntur(query) {
       const res = await fetch(ENDPOINT, {
         method: "POST",
         headers: {
@@ -440,42 +475,68 @@
         },
         body: JSON.stringify({ query })
       });
-
       if (!res.ok) throw new Error(`HTTP ${res.status} fra Entur`);
-      const json = await res.json();
+      return res.json();
+    }
+
+    async function fetchStop(stopId, limit, modes = ["rail", "bus"]) {
+      let json = await postEntur(buildStopQuery(stopId, limit, modes, true));
+      let usedJourneyCalls = true;
+
       if (json.errors && json.errors.length) {
-        throw new Error(json.errors[0].message);
+        json = await postEntur(buildStopQuery(stopId, limit, modes, false));
+        usedJourneyCalls = false;
+        if (json.errors && json.errors.length) {
+          throw new Error(json.errors[0].message);
+        }
       }
 
       const sp = json.data?.stopPlace;
+      const calls = sp?.estimatedCalls || [];
+      const withActuals = calls.filter((c) => extractLastPassed(c.serviceJourney?.estimatedCalls)).length;
+
       return {
         name: sp?.name || stopId,
-        calls: sp?.estimatedCalls || [],
-        stationSituations: extractSituations(sp?.situations)
+        calls,
+        stationSituations: extractSituations(sp?.situations),
+        journeyCallsMeta: { usedJourneyCalls, withActuals }
       };
     }
 
-    async function fetchBanenor(station) {
-      const res = await fetch(`${BANENOR_PROXY}?station=${encodeURIComponent(station)}`);
-      if (!res.ok) throw new Error(`Proxy HTTP ${res.status}`);
+    async function fetchBanenorJson() {
+      const res = await fetch(`${BANENOR_JSON_URL}?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(`banenor.json HTTP ${res.status}`);
       const data = await res.json();
-      return Array.isArray(data?.departures) ? data.departures : [];
+      const generatedAt = data?.generatedAt ? new Date(data.generatedAt).getTime() : 0;
+      const ageMin = generatedAt ? (Date.now() - generatedAt) / 60000 : Infinity;
+      const fresh = ageMin <= BANENOR_MAX_AGE_MIN;
+
+      return {
+        generatedAt: data?.generatedAt || null,
+        ageMin: Number.isFinite(ageMin) ? Math.round(ageMin) : null,
+        fresh,
+        departures: Array.isArray(data?.departures) ? data.departures : []
+      };
     }
 
-    function mergeSources(enturItems, banenorItems) {
+    function mergeSources(enturItems, banenorItems, stationCode) {
       if (!Array.isArray(banenorItems) || !banenorItems.length) {
-        return enturItems.map((e) => ({ ...e, conflict: null }));
+        return enturItems.map((e) => ({ ...e, conflict: null, incoming: null }));
       }
       const WINDOW_MS = 2 * 60 * 1000;
+      const scoped = stationCode
+        ? banenorItems.filter((b) => !b.station || b.station === stationCode)
+        : banenorItems;
 
       return enturItems.map((e) => {
         const eMs = new Date(e.expected || e.aimed).getTime();
-        const match = banenorItems.find((b) => {
+        const match = scoped.find((b) => {
           const bMs = new Date(b.expected || b.aimed).getTime();
-          return (!b.line || b.line === e.line) && Math.abs(bMs - eMs) <= WINDOW_MS;
+          const lineMatch = !b.line || String(b.line).toUpperCase() === String(e.line).toUpperCase();
+          return lineMatch && Math.abs(bMs - eMs) <= WINDOW_MS;
         });
 
-        if (!match) return { ...e, conflict: null };
+        if (!match) return { ...e, conflict: null, incoming: null };
 
         const bMs = new Date(match.expected || match.aimed).getTime();
         const diffMin = Math.round((bMs - eMs) / 60000);
@@ -491,7 +552,16 @@
             }
           : null;
 
-        return { ...e, conflict };
+        const incoming = (match.incomingFrom || match.incomingExpectedArrival || match.incomingLine)
+          ? {
+              from: match.incomingFrom || "",
+              line: match.incomingLine || "",
+              expectedArrival: match.incomingExpectedArrival || "",
+              vehicleRef: match.vehicleRef || ""
+            }
+          : null;
+
+        return { ...e, conflict, incoming };
       });
     }
 
@@ -503,12 +573,12 @@
         .filter(Boolean);
     }
 
-    function extractLastPassed(passingTimes) {
-      if (!Array.isArray(passingTimes) || !passingTimes.length) return null;
+    function extractLastPassed(journeyCalls) {
+      if (!Array.isArray(journeyCalls) || !journeyCalls.length) return null;
       let last = null;
-      for (const pt of passingTimes) {
-        const t = pt?.actualDepartureTime || pt?.actualArrivalTime;
-        const name = pt?.quay?.stopPlace?.name;
+      for (const jc of journeyCalls) {
+        const t = jc?.actualDepartureTime || jc?.actualArrivalTime;
+        const name = jc?.quay?.stopPlace?.name;
         if (!t || !name) continue;
         const ms = new Date(t).getTime();
         if (!last || ms >= last.ms) {
@@ -540,7 +610,7 @@
       const track = c.quay?.publicCode || "";
       const scheduledTrack = c.scheduledQuay?.publicCode || "";
       const trackChanged = Boolean(track && scheduledTrack && track !== scheduledTrack);
-      const lastPassed = extractLastPassed(sj?.passingTimes);
+      const lastPassed = extractLastPassed(sj?.estimatedCalls);
 
       return {
         line,
@@ -618,6 +688,17 @@
           ? `<div class="pos">Sist passert: ${escapeHtml(x.lastPassed.name)} kl. ${fmtTime(x.lastPassed.time)}</div>`
           : "";
 
+        let incomingHtml = "";
+        if (!x.cancelled && x.incoming) {
+          const parts = [];
+          if (x.incoming.line) parts.push(`som ${escapeHtml(x.incoming.line)}`);
+          if (x.incoming.from) parts.push(`fra ${escapeHtml(x.incoming.from)}`);
+          if (x.incoming.expectedArrival) parts.push(`(ank. ${fmtTime(x.incoming.expectedArrival)})`);
+          if (parts.length) {
+            incomingHtml = `<div class="incoming">Innkommende ${parts.join(" ")}</div>`;
+          }
+        }
+
         const c = x.conflict;
         const diffParts = [];
         if (c) {
@@ -666,6 +747,7 @@
                 ${rtTag}${uncertainTag}
               </div>
               <div class="sub">${escapeHtml(x.destination)}</div>
+              ${incomingHtml}
               ${posHtml}
               ${sitHtml}
               ${diffHtml}
@@ -712,7 +794,7 @@
       statusEl.textContent = "Henter avganger fra api.entur.io…";
       alertsEl.className = "";
       alertsEl.innerHTML = "";
-      const debug = { fetchedAt: new Date().toISOString(), mode, banenorEnabled: ENABLE_BANENOR, counts: {}, banenorErrors: [] };
+      const debug = { fetchedAt: new Date().toISOString(), mode, banenorEnabled: ENABLE_BANENOR, counts: {}, actualsMeta: {}, banenorMeta: null, banenorErrors: [] };
 
       try {
         if (mode === "train") {
@@ -722,27 +804,27 @@
             ...EXTRA_RAIL_ALERT_STOPS.map((id) => fetchStopSituationsOnly(id).catch(() => []))
           ]);
 
-          let bnOslo = [];
-          let bnAneby = [];
+          let bnDepartures = [];
           if (ENABLE_BANENOR) {
-            const [bnOsloRes, bnAnebyRes] = await Promise.allSettled([
-              fetchBanenor("OSL"),
-              fetchBanenor("ANB")
-            ]);
-            bnOslo = bnOsloRes.status === "fulfilled" ? bnOsloRes.value : [];
-            bnAneby = bnAnebyRes.status === "fulfilled" ? bnAnebyRes.value : [];
-            if (bnOsloRes.status === "rejected") debug.banenorErrors.push(`OSL: ${bnOsloRes.reason.message}`);
-            if (bnAnebyRes.status === "rejected") debug.banenorErrors.push(`ANB: ${bnAnebyRes.reason.message}`);
+            try {
+              const bn = await fetchBanenorJson();
+              debug.banenorMeta = { generatedAt: bn.generatedAt, ageMin: bn.ageMin, fresh: bn.fresh, count: bn.departures.length };
+              if (bn.fresh) bnDepartures = bn.departures;
+            } catch (err) {
+              debug.banenorErrors.push(err.message);
+            }
           }
 
           debug.counts = { oslo: osloData.calls.length, aneby: anebyData.calls.length };
+          debug.actualsMeta = { oslo: osloData.journeyCallsMeta, aneby: anebyData.journeyCallsMeta };
 
           const osloItems = mergeSources(
             osloData.calls
               .map(mapCall)
               .filter((x) => x.line === "R30" || x.line === "R31" || (x.busReplacement && isGjovikLineDest(x.destination)))
               .sort((a, b) => new Date(a.expected) - new Date(b.expected)),
-            bnOslo
+            bnDepartures,
+            "OSL"
           );
 
           const anebyItems = mergeSources(
@@ -751,7 +833,8 @@
               .filter((x) => isSouthbound(x.destination))
               .filter((x) => x.line === "R30" || x.line === "R31" || x.busReplacement || x.cancelled)
               .sort((a, b) => new Date(a.expected) - new Date(b.expected)),
-            bnAneby
+            bnDepartures,
+            "ANB"
           );
 
           renderGlobalAlerts(
@@ -762,7 +845,7 @@
           renderRows("toList", "toBanner", osloItems, "Ingen R30/R31-avganger funnet fra Oslo S neste 5 timer", osloData.stationSituations);
           renderRows("fromList", "fromBanner", anebyItems, "Ingen R30/R31-avganger mot Oslo S funnet fra Åneby", anebyData.stationSituations);
 
-          const bnSuffix = ENABLE_BANENOR && !debug.banenorErrors.length ? " • Bane NOR aktiv" : "";
+          const bnSuffix = debug.banenorMeta?.fresh ? ` • Bane NOR aktiv (${debug.banenorMeta.ageMin} min gammel)` : "";
           statusEl.textContent = `Sist oppdatert ${new Date().toLocaleTimeString("nb-NO")} • ${osloData.calls.length} fra Oslo S og ${anebyData.calls.length} fra Åneby${bnSuffix}.`;
         } else {
           const [anebyBus, termBus, carlBus] = await Promise.all([
@@ -775,6 +858,11 @@
             anebyToOslo: anebyBus.calls.length,
             osloBussterminal: termBus.calls.length,
             carlBerner: carlBus.calls.length
+          };
+          debug.actualsMeta = {
+            anebyToOslo: anebyBus.journeyCallsMeta,
+            osloBussterminal: termBus.journeyCallsMeta,
+            carlBerner: carlBus.journeyCallsMeta
           };
 
           const anebyItems = filterBusCalls(anebyBus.calls, BUS_STOPS.anebyToOslo);
