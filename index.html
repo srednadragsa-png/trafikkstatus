@@ -35,6 +35,8 @@
     }
     h1 { margin: 0; font-size: 1.5rem; }
     .meta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; color: var(--muted); font-size: 0.9rem; }
+    .meta a { color: var(--accent); text-decoration: none; }
+    .meta a:hover { text-decoration: underline; }
     .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .seg {
       display: inline-flex; background: var(--panel); border: 1px solid var(--line);
@@ -52,6 +54,33 @@
       background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 0.9rem;
     }
     #globalStatus.err { border-color: var(--bad); color: #fecaca; }
+    #globalAlerts {
+      display: none;
+      margin-bottom: 16px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      border-left: 4px solid var(--warn);
+      color: #fef3c7;
+      font-size: 0.9rem;
+    }
+    #globalAlerts.show { display: block; }
+    #globalAlerts .alert-title {
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: #fde68a;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #globalAlerts ul {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; }
     .card {
       background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px;
@@ -82,6 +111,7 @@
       font-size: 0.72rem; font-weight: 700; background: var(--bus); color: #111827;
     }
     .sub { color: var(--muted); font-size: 0.85rem; }
+    .pos { color: #7dd3fc; font-size: 0.8rem; margin-top: 3px; }
     .sit { color: #fde68a; font-size: 0.8rem; margin-top: 4px; }
     .diff { color: #93c5fd; font-size: 0.78rem; margin-top: 3px; }
     .station-sits {
@@ -142,6 +172,8 @@
           <span>Oppdateres om <strong id="countdown">60</strong>s</span>
           <span>•</span>
           <span id="modeInfo" class="sub">R30/R31 • Neste 5 timer</span>
+          <span>•</span>
+          <a href="https://www.banenor.no/reise/trafikkmeldinger/" target="_blank" rel="noopener">Bane NOR meldinger</a>
         </div>
       </div>
       <div class="controls">
@@ -154,6 +186,8 @@
     </header>
 
     <div id="globalStatus">Starter…</div>
+
+    <div id="globalAlerts" role="alert"></div>
 
     <div id="boardGrid" class="grid"></div>
 
@@ -188,6 +222,7 @@
     const CLIENT_NAME = "privat-aneby-togstatus";
     const OSLO_ID = "NSR:StopPlace:59872";
     const ANEBY_ID = "NSR:StopPlace:502";
+    const EXTRA_RAIL_ALERT_STOPS = ["NSR:StopPlace:512", "NSR:StopPlace:514"]; // Roa / Jaren (best effort)
     const FIVE_HOURS_SEC = 5 * 60 * 60;
     const PAGE_SIZE = 10;
 
@@ -230,12 +265,49 @@
     const lastRendered = {};
 
     const statusEl = document.getElementById("globalStatus");
+    const alertsEl = document.getElementById("globalAlerts");
     const debugEl = document.getElementById("debugOut");
     const gridEl = document.getElementById("boardGrid");
 
     const fmtTime = (iso) => iso
       ? new Date(iso).toLocaleTimeString("nb-NO", { hour: "2-digit", minute: "2-digit" })
       : "--:--";
+
+    const escapeHtml = (s) => String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+
+    function renderGlobalAlerts(stationSitGroups, itemGroups) {
+      const unique = new Set();
+      stationSitGroups.forEach((arr) => {
+        (arr || []).forEach((msg) => {
+          const clean = String(msg || "").trim();
+          if (clean) unique.add(clean);
+        });
+      });
+      itemGroups.forEach((items) => {
+        (items || []).forEach((it) => {
+          (it.situations || []).forEach((msg) => {
+            const clean = String(msg || "").trim();
+            if (clean) unique.add(clean);
+          });
+        });
+      });
+
+      const list = [...unique];
+      if (!list.length) {
+        alertsEl.className = "";
+        alertsEl.innerHTML = "";
+        return;
+      }
+
+      alertsEl.className = "show";
+      alertsEl.innerHTML = `
+        <div class="alert-title">⚠️ Aktive avviksmeldinger (${list.length})</div>
+        <ul>${list.map((msg) => `<li>${escapeHtml(msg)}</li>`).join("")}</ul>
+      `;
+    }
 
     function buildCardsLayout() {
       if (mode === "train") {
@@ -291,6 +363,29 @@
       }
     }
 
+    async function fetchStopSituationsOnly(stopId) {
+      const query = `{
+        stopPlace(id: "${stopId}") {
+          name
+          situations {
+            summary { value }
+            description { value }
+          }
+        }
+      }`;
+      const res = await fetch(ENDPOINT, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "ET-Client-Name": CLIENT_NAME
+        },
+        body: JSON.stringify({ query })
+      });
+      if (!res.ok) return [];
+      const json = await res.json();
+      return extractSituations(json.data?.stopPlace?.situations);
+    }
+
     async function fetchStop(stopId, limit, modes = ["rail", "bus"]) {
       const modeList = modes.join(", ");
       const query = `{
@@ -323,6 +418,13 @@
                 line {
                   publicCode
                   transportMode
+                }
+              }
+              passingTimes: estimatedCalls {
+                actualDepartureTime
+                actualArrivalTime
+                quay {
+                  stopPlace { name }
                 }
               }
             }
@@ -401,6 +503,21 @@
         .filter(Boolean);
     }
 
+    function extractLastPassed(passingTimes) {
+      if (!Array.isArray(passingTimes) || !passingTimes.length) return null;
+      let last = null;
+      for (const pt of passingTimes) {
+        const t = pt?.actualDepartureTime || pt?.actualArrivalTime;
+        const name = pt?.quay?.stopPlace?.name;
+        if (!t || !name) continue;
+        const ms = new Date(t).getTime();
+        if (!last || ms >= last.ms) {
+          last = { name, time: t, ms };
+        }
+      }
+      return last;
+    }
+
     function isReplacementBus(modeVal, situations) {
       const m = (modeVal || "").toLowerCase();
       if (m === "bus" || m === "coach") return true;
@@ -412,7 +529,8 @@
     const isGjovikLineDest = (dest) => /gjøvik|jaren|hakadal|åneby/i.test(dest || "");
 
     function mapCall(c) {
-      const lineObj = c.serviceJourney?.journeyPattern?.line;
+      const sj = c.serviceJourney;
+      const lineObj = sj?.journeyPattern?.line;
       const line = (lineObj?.publicCode || "").trim();
       const transportMode = lineObj?.transportMode || "";
       const situations = extractSituations(c.situations);
@@ -422,6 +540,7 @@
       const track = c.quay?.publicCode || "";
       const scheduledTrack = c.scheduledQuay?.publicCode || "";
       const trackChanged = Boolean(track && scheduledTrack && track !== scheduledTrack);
+      const lastPassed = extractLastPassed(sj?.passingTimes);
 
       return {
         line,
@@ -437,6 +556,7 @@
         track,
         scheduledTrack,
         trackChanged,
+        lastPassed,
         destination: c.destinationDisplay?.frontText || ""
       };
     }
@@ -457,7 +577,7 @@
       lastRendered[containerId] = { items, emptyText, stationSituations };
 
       const stationSitHtml = stationSituations.length
-        ? `<div class="station-sits"><strong>Stasjonsmelding:</strong> ${stationSituations.join(" • ")}</div>`
+        ? `<div class="station-sits"><strong>Stasjonsmelding:</strong> ${stationSituations.map(escapeHtml).join(" • ")}</div>`
         : "";
 
       if (!items.length) {
@@ -491,7 +611,11 @@
 
       const rowsHtml = visibleItems.map((x) => {
         const sitHtml = x.situations.length
-          ? `<div class="sit">${x.situations.join(" • ")}</div>`
+          ? `<div class="sit">${x.situations.map(escapeHtml).join(" • ")}</div>`
+          : "";
+
+        const posHtml = (!x.cancelled && x.lastPassed)
+          ? `<div class="pos">Sist passert: ${escapeHtml(x.lastPassed.name)} kl. ${fmtTime(x.lastPassed.time)}</div>`
           : "";
 
         const c = x.conflict;
@@ -508,7 +632,7 @@
             diffParts.push(c.banenorCancelled ? "BN: Innstilt" : "BN: Ikke innstilt");
           }
         }
-        const diffHtml = diffParts.length ? `<div class="diff">Avvik: ${diffParts.join(" • ")}</div>` : "";
+        const diffHtml = diffParts.length ? `<div class="diff">Avvik: ${diffParts.map(escapeHtml).join(" • ")}</div>` : "";
 
         const rtTag = x.realtime
           ? `<span class="tag-mini tag-rt">Sanntid</span>`
@@ -518,7 +642,7 @@
           : "";
         const trackLabel = mode === "bus" ? "Pl." : "Sp.";
         const trackHtml = x.track
-          ? `<div class="sub">${trackLabel} ${x.track}${x.trackChanged ? ` <span class="tag-mini tag-track-change">var ${x.scheduledTrack}</span>` : ""}</div>`
+          ? `<div class="sub">${trackLabel} ${escapeHtml(x.track)}${x.trackChanged ? ` <span class="tag-mini tag-track-change">var ${escapeHtml(x.scheduledTrack)}</span>` : ""}</div>`
           : "";
 
         const statusText = x.cancelled
@@ -541,7 +665,8 @@
                 ${x.delayMin >= 1 ? `<span class="sub">(plan ${fmtTime(x.aimed)})</span>` : ""}
                 ${rtTag}${uncertainTag}
               </div>
-              <div class="sub">${x.destination}</div>
+              <div class="sub">${escapeHtml(x.destination)}</div>
+              ${posHtml}
               ${sitHtml}
               ${diffHtml}
             </div>
@@ -585,13 +710,16 @@
       buildCardsLayout();
       statusEl.className = "";
       statusEl.textContent = "Henter avganger fra api.entur.io…";
+      alertsEl.className = "";
+      alertsEl.innerHTML = "";
       const debug = { fetchedAt: new Date().toISOString(), mode, banenorEnabled: ENABLE_BANENOR, counts: {}, banenorErrors: [] };
 
       try {
         if (mode === "train") {
-          const [osloData, anebyData] = await Promise.all([
+          const [osloData, anebyData, ...extraSitArrays] = await Promise.all([
             fetchStop(OSLO_ID, 400, ["rail", "bus"]),
-            fetchStop(ANEBY_ID, 60, ["rail", "bus"])
+            fetchStop(ANEBY_ID, 60, ["rail", "bus"]),
+            ...EXTRA_RAIL_ALERT_STOPS.map((id) => fetchStopSituationsOnly(id).catch(() => []))
           ]);
 
           let bnOslo = [];
@@ -626,6 +754,11 @@
             bnAneby
           );
 
+          renderGlobalAlerts(
+            [osloData.stationSituations, anebyData.stationSituations, ...extraSitArrays],
+            [osloItems, anebyItems]
+          );
+
           renderRows("toList", "toBanner", osloItems, "Ingen R30/R31-avganger funnet fra Oslo S neste 5 timer", osloData.stationSituations);
           renderRows("fromList", "fromBanner", anebyItems, "Ingen R30/R31-avganger mot Oslo S funnet fra Åneby", anebyData.stationSituations);
 
@@ -647,6 +780,11 @@
           const anebyItems = filterBusCalls(anebyBus.calls, BUS_STOPS.anebyToOslo);
           const termItems = filterBusCalls(termBus.calls, BUS_STOPS.osloBussterminal);
           const carlItems = filterBusCalls(carlBus.calls, BUS_STOPS.carlBerner);
+
+          renderGlobalAlerts(
+            [anebyBus.stationSituations, termBus.stationSituations, carlBus.stationSituations],
+            [anebyItems, termItems, carlItems]
+          );
 
           renderRows("busAnebyList", "busAnebyBanner", anebyItems, "Ingen 126/390/390E-avganger mot Oslo funnet", anebyBus.stationSituations);
           renderRows("busTermList", "busTermBanner", termItems, "Ingen 126/390/390E-avganger funnet på Oslo Bussterminal", termBus.stationSituations);
