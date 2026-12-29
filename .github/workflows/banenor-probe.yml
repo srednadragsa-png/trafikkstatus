@@ -1,0 +1,21 @@
+name: Probe Bane NOR SIRI
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe SIRI ET and SIRI SM
+        run: |
+          set -euo pipefail
+
+          ET_URL="https://siri.banenor.no/jbv/et/EstimatedTimetable.xml?PreviewInterval=PT180M&ServiceFeatureRef=passengerTrain"
+          SM_URL="https://siri.banenor.no/jbv/sm/stop-monitoring.xml?MonitoringRef=OSL&OperatorRef=VYG&PreviewInterval=PT180M"
+
+          echo "=== SIRI ET ==="
+          curl -i -sS --max-time 25 -H "User-Agent: privat-aneby-togstatus/1.0" "$ET_URL" | head -n 25
+
+          echo "=== SIRI SM ==="
+          curl -i -sS --max-time 25 -H "User-Agent: privat-aneby-togstatus/1.0" "$SM_URL" | head -n 25
