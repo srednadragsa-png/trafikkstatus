@@ -164,6 +164,26 @@
   </div>
 
   <script>
+    // Rydd bort sporingsparametere fra URL-en (fbclid, utm_*, gclid m.m.)
+    (function cleanTrackingParams() {
+      if (!window.location.search) return;
+      const url = new URL(window.location.href);
+      const trackingKeys = ["fbclid", "gclid", "yclid", "msclkid", "mc_cid", "mc_eid", "igshid", "_ga"];
+      let changed = false;
+
+      for (const key of [...url.searchParams.keys()]) {
+        if (trackingKeys.includes(key) || key.startsWith("utm_")) {
+          url.searchParams.delete(key);
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        const cleanUrl = url.pathname + (url.search ? url.search : "") + url.hash;
+        window.history.replaceState({}, document.title, cleanUrl);
+      }
+    })();
+
     const ENDPOINT = "https://api.entur.io/journey-planner/v3/graphql";
     const CLIENT_NAME = "privat-aneby-togstatus";
     const OSLO_ID = "NSR:StopPlace:59872";
