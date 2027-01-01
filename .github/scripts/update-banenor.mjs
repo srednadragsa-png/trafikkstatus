@@ -1,6 +1,9 @@
 import fs from "node:fs";
 
 const OUT_FILE = "banenor.json";
+const HISTORY_FILE = "history.json";
+const MAX_HISTORY_ENTRIES = 500;
+
 const GRAPHQL_URL =
   process.env.ENTUR_GRAPHQL_URL ||
   "https://api.entur.io/journey-planner/v3/graphql";
@@ -37,12 +40,10 @@ function findLastPassedStop(calls) {
     const stopName = c?.quay?.stopPlace?.name || "";
     if (stopId === OSLO_ID || /oslo\s*s/i.test(stopName)) continue;
 
-    // 1. Faktisk avgang/ankomst fra Entur
     if (c.actualDepartureTime || c.actualArrivalTime) {
       return stopName;
     }
 
-    // 2. Fallback: forventet tid har passert
     const expTime =
       c.expectedDepartureTime ||
       c.expectedArrivalTime ||
@@ -238,7 +239,6 @@ function matchIncomingTrain(dep, osloArrivals) {
   const depAimedMs = new Date(dep.aimed).getTime();
   const depExpMs = new Date(dep.expected).getTime();
 
-  // Trinn 1: Primærmatch på delt VehicleRef (5–60 min etter forventet ankomst)
   if (dep.vehicleRefs && dep.vehicleRefs.size > 0) {
     const byVehicle = osloArrivals
       .filter((a) => {
@@ -259,7 +259,6 @@ function matchIncomingTrain(dep, osloArrivals) {
     }
   }
 
-  // Trinn 2: Reservematch på samme spor/Quay + planlagt avgang 10–45 min etter ankomst
   const byTrackAndTime = osloArrivals
     .filter((a) => {
       if (!dep.track || !a.track || dep.track !== a.track) return false;
@@ -276,7 +275,6 @@ function matchIncomingTrain(dep, osloArrivals) {
     return { ...byTrackAndTime[0], matchType: "track+time" };
   }
 
-  // Trinn 3: Trygg fallback på linje (R30/R31) og snutid (5–45 min) når spor mangler/avviker
   const byLineAndTime = osloArrivals
     .filter((a) => {
       if (a.incomingLine !== dep.line) return false;
@@ -296,6 +294,66 @@ function matchIncomingTrain(dep, osloArrivals) {
   return null;
 }
 
+function updateHistoryFile(generatedAt, departures) {
+  let existing = { entries: [] };
+  if (fs.existsSync(HISTORY_FILE)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(HISTORY_FILE, "utf8"));
+      if (Array.isArray(parsed?.entries)) existing = parsed;
+    } catch {
+      existing = { entries: [] };
+    }
+  }
+
+  const seen = new Set(
+    existing.entries.map((e) => `${e.station}|${e.line}|${e.aimed}`)
+  );
+
+  const newEntries = [];
+  for (const d of departures) {
+    const key = `${d.station}|${d.line}|${d.aimed}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const delayMin = delayMinutes(d.aimed, d.expected);
+    newEntries.push({
+      recordedAt: generatedAt,
+      station: d.station,
+      line: d.line,
+      aimed: d.aimed,
+      expected: d.expected,
+      delayMin,
+      cancelled: Boolean(d.cancelled)
+    });
+  }
+
+  const merged = [...existing.entries, ...newEntries]
+    .sort((a, b) => new Date(b.aimed) - new Date(a.aimed))
+    .slice(0, MAX_HISTORY_ENTRIES);
+
+  const total = merged.length;
+  const onTime = merged.filter(
+    (e) => !e.cancelled && (e.delayMin === null || e.delayMin <= 3)
+  ).length;
+  const cancelled = merged.filter((e) => e.cancelled).length;
+  const delayed = merged.filter(
+    (e) => !e.cancelled && e.delayMin !== null && e.delayMin > 3
+  ).length;
+  const onTimePct = total > 0 ? Math.round((onTime / total) * 100) : null;
+
+  const historyPayload = {
+    updatedAt: generatedAt,
+    summary: { total, onTime, delayed, cancelled, onTimePct },
+    entries: merged
+  };
+
+  fs.writeFileSync(
+    HISTORY_FILE,
+    JSON.stringify(historyPayload, null, 2) + "\n",
+    "utf8"
+  );
+}
+
 async function main() {
   const [osloBothCalls, anebyDepCalls, siriMap] = await Promise.all([
     fetchStopCalls(OSLO_ID, 250, "both"),
@@ -308,7 +366,6 @@ async function main() {
   const rawDepartures = [];
   const depKeys = new Set();
 
-  // 1. Del Oslo S-kall inn i ankomster (inngående R30/R31) og avganger (utgående R30/R31)
   for (const c of osloBothCalls) {
     if (!isTargetCall(c)) continue;
 
@@ -318,11 +375,9 @@ async function main() {
     );
     const track = String(c.quay?.publicCode || "").trim();
     const dest = String(c.destinationDisplay?.frontText || "").trim();
-    const firstStop =
-      sj?.estimatedCalls?.[0]?.quay?.stopPlace?.name || "";
+    const firstStop = sj?.estimatedCalls?.[0]?.quay?.stopPlace?.name || "";
     const vehicleRefs = extractVehicleRefs(c, siriMap);
 
-    // Inngående tog til Oslo S
     const aimedArr = c.aimedArrivalTime || c.expectedArrivalTime;
     const isIncoming =
       Boolean(aimedArr) &&
@@ -347,7 +402,6 @@ async function main() {
       }
     }
 
-    // Utgående tog fra Oslo S
     const isOutgoing =
       Boolean(c.aimedDepartureTime || c.expectedDepartureTime) &&
       c.forBoarding !== false &&
@@ -374,7 +428,6 @@ async function main() {
     }
   }
 
-  // 2. Legg til avganger fra Åneby
   for (const c of anebyDepCalls) {
     if (!isTargetCall(c)) continue;
     const sj = c.serviceJourney;
@@ -402,7 +455,6 @@ async function main() {
     });
   }
 
-  // 3. Kjør omløpsmatching på alle Oslo S-avganger
   const departures = rawDepartures
     .map((dep) => {
       const match =
@@ -430,19 +482,22 @@ async function main() {
     })
     .sort((a, b) => new Date(a.expected) - new Date(b.expected));
 
+  const generatedAt = new Date().toISOString();
   const payload = {
-    generatedAt: new Date().toISOString(),
+    generatedAt,
     source: "Entur Journey Planner v3 (GraphQL arrivalDeparture: both) + SIRI ET",
     count: departures.length,
     departures
   };
 
   fs.writeFileSync(OUT_FILE, JSON.stringify(payload, null, 2) + "\n", "utf8");
+  updateHistoryFile(generatedAt, departures);
+
   const oslCount = departures.filter((d) => d.station === "OSL").length;
   const anbCount = departures.filter((d) => d.station === "ANB").length;
   const withIncoming = departures.filter((d) => d.incomingExpectedArrival).length;
   console.log(
-    `Skrev ${OUT_FILE}: ${departures.length} avganger (OSL: ${oslCount}, ANB: ${anbCount}, ankomster: ${osloArrivals.length}, med innkommende: ${withIncoming}, siriRefs: ${siriMap.size}).`
+    `Skrev ${OUT_FILE} og ${HISTORY_FILE}: ${departures.length} avganger (OSL: ${oslCount}, ANB: ${anbCount}, ankomster: ${osloArrivals.length}, med innkommende: ${withIncoming}, siriRefs: ${siriMap.size}).`
   );
 }
 
