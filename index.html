@@ -56,6 +56,19 @@
     button:hover { border-color: #4b6280; }
     .seg button { border: 0; background: transparent; color: var(--muted); font-weight: 600; padding: 7px 14px; }
     .seg button.active { background: var(--panel-2); color: var(--text); border: 1px solid var(--accent); }
+    .punctuality-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #bae6fd;
+      font-size: 0.84rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
     #globalStatus {
       margin-bottom: 14px; padding: 10px 12px; border-radius: 8px;
       background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 0.9rem;
@@ -141,6 +154,44 @@
     .sub { color: var(--muted); font-size: 0.85rem; }
     .pos { color: #7dd3fc; font-size: 0.8rem; margin-top: 3px; }
     .incoming { color: #93c5fd; font-size: 0.8rem; margin-top: 3px; }
+    .route-progress {
+      margin-top: 7px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+    .route-progress-track {
+      position: relative;
+      flex: 1;
+      height: 4px;
+      background: rgba(148, 163, 184, 0.24);
+      border-radius: 999px;
+      overflow: visible;
+    }
+    .route-progress-fill {
+      height: 100%;
+      background: var(--prog-color, var(--train-hex));
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+    .route-progress-dot {
+      position: absolute;
+      top: 50%;
+      width: 9px;
+      height: 9px;
+      background: var(--prog-color, var(--train-hex));
+      border: 2px solid var(--panel);
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 0 0 1px var(--prog-color, var(--train-hex));
+      animation: progPulse 2.2s infinite ease-in-out;
+    }
+    @keyframes progPulse {
+      0%, 100% { box-shadow: 0 0 0 1px var(--prog-color, var(--train-hex)); }
+      50% { box-shadow: 0 0 0 4px rgba(147, 197, 253, 0.22); }
+    }
     .match-tag {
       display: inline-block;
       margin-left: 6px;
@@ -237,6 +288,7 @@
         </div>
       </div>
       <div class="controls">
+        <span id="punctualityBadge" class="punctuality-pill" style="display:none;"></span>
         <div class="seg" role="group" aria-label="Transportmiddel">
           <button id="trainBtn" type="button" class="active">Tog</button>
           <button id="busBtn" type="button">Buss</button>
@@ -317,9 +369,10 @@
     const FIVE_HOURS_SEC = 5 * 60 * 60;
     const PAGE_SIZE = 10;
 
-    // Bane NOR cache-fil generert av GitHub Actions
+    // Bane NOR cache-fil og punktlighetslogg generert av GitHub Actions
     const ENABLE_BANENOR = true;
     const BANENOR_JSON_URL = "./banenor.json";
+    const HISTORY_JSON_URL = "./history.json";
     const BANENOR_MAX_AGE_MIN = 30;
 
     // Dagsregnskap og regularitet generert av GitHub Actions
@@ -328,6 +381,27 @@
     // Destinasjoner som filtreres bort på Åneby → Oslo
     const EXCLUDE_ANEBY_DEST_RE = /hellerudhaugen|kongskog|brandbu|jaren|gran|lunner|hadeland|roå|movatn|gjelleråsen/i;
     const TO_OSLO_DEST_RE = /oslo|bussterminalen|jernbanetorget|carl berner/i;
+
+    const LINE_COLORS = {
+      R30: "#1321A9",
+      R31: "#1321A9",
+      "390": "#75A300",
+      "390E": "#75A300",
+      "126": "#9799A3"
+    };
+
+    const GJOVIKBANEN_STOPS = [
+      "Gjøvik", "Nygard", "Reinsvoll", "Eina", "Jaren", "Bleiken",
+      "Gran", "Lunner", "Roa", "Grua", "Harestua", "Stryken",
+      "Hakadal", "Varingskollen", "Åneby", "Nittedal", "Movatn",
+      "Snippen", "Kjelsås", "Grefsen", "Oslo S"
+    ];
+
+    const BUS_CORRIDORS = {
+      "390": ["Oslo Bussterminal", "Carl Berners plass", "Tonsenhagen", "Gjelleråsen", "Slattum", "Rotnes", "Åneby", "Hakadal"],
+      "390E": ["Oslo Bussterminal", "Gjelleråsen", "Rotnes", "Åneby", "Hakadal"],
+      "126": ["Lillestrøm", "Skjetten", "Slattum", "Rotnes", "Åneby", "Hakadal"]
+    };
 
     // Buss-stoppesteder og ønskede linjer
     const BUS_STOPS = {
@@ -374,6 +448,43 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;");
+
+    function normStop(s) {
+      return String(s || "").trim().toLowerCase();
+    }
+
+    function renderProgressBar({ line, originLabel, destinationLabel, stops, lastPassed, titlePrefix }) {
+      if (!lastPassed) return "";
+      const key = String(line || "").toUpperCase();
+      const color = LINE_COLORS[key] || "#1321A9";
+      const list = Array.isArray(stops) && stops.length > 1 ? stops : null;
+
+      let pct = 50;
+      let startText = originLabel || (list ? list[0] : "Start");
+      let endText = destinationLabel || (list ? list[list.length - 1] : "Endeholdeplass");
+
+      if (list) {
+        const lastIdx = list.findIndex((s) => normStop(s) === normStop(lastPassed));
+        if (lastIdx === -1) return "";
+        const fromIdx = originLabel ? list.findIndex((s) => normStop(s) === normStop(originLabel)) : 0;
+        const startIdx = fromIdx >= 0 && fromIdx < lastIdx ? fromIdx : 0;
+        const endIdx = list.length - 1;
+        pct = Math.max(4, Math.min(98, Math.round(((lastIdx - startIdx) / (endIdx - startIdx)) * 100)));
+        startText = list[startIdx];
+        endText = list[endIdx];
+      }
+
+      return `
+        <div class="route-progress" style="--prog-color:${color}" title="${escapeHtml(titlePrefix || "Sist passert")}: ${escapeHtml(lastPassed)}">
+          <span>${escapeHtml(startText)}</span>
+          <div class="route-progress-track">
+            <div class="route-progress-fill" style="width:${pct}%"></div>
+            <div class="route-progress-dot" style="left:${pct}%"></div>
+          </div>
+          <span>${escapeHtml(endText)}</span>
+        </div>
+      `;
+    }
 
     async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
       const controller = new AbortController();
@@ -617,6 +728,24 @@
       };
     }
 
+    async function loadPunctualityBadge() {
+      const badge = document.getElementById("punctualityBadge");
+      if (!badge) return;
+      try {
+        const res = await fetchWithTimeout(`${HISTORY_JSON_URL}?t=${Date.now()}`, { cache: "no-store" }, 5000);
+        if (!res.ok) return;
+        const data = await res.json();
+        const pct = data?.summary?.onTimePct;
+        const total = data?.summary?.total ?? 0;
+        if (typeof pct === "number" && total > 0) {
+          badge.textContent = `Punktlighet: ${pct}% i rute (${total})`;
+          badge.style.display = "inline-flex";
+        }
+      } catch {
+        // Skjul stille hvis history.json ikke finnes ennå
+      }
+    }
+
     function mergeSources(enturItems, banenorItems, stationCode) {
       if (!Array.isArray(banenorItems) || !banenorItems.length) {
         return enturItems.map((e) => ({ ...e, conflict: null, incoming: null }));
@@ -713,6 +842,8 @@
       const scheduledTrack = c.scheduledQuay?.publicCode || "";
       const trackChanged = Boolean(track && scheduledTrack && track !== scheduledTrack);
       const lastPassed = extractLastPassed(sj?.estimatedCalls);
+      const journeyCalls = Array.isArray(sj?.estimatedCalls) ? sj.estimatedCalls : [];
+      const originName = journeyCalls[0]?.quay?.stopPlace?.name || "";
 
       return {
         line,
@@ -729,6 +860,7 @@
         scheduledTrack,
         trackChanged,
         lastPassed,
+        originName,
         destination: c.destinationDisplay?.frontText || ""
       };
     }
@@ -783,13 +915,13 @@
       return `Innkommende tog ${statusTxt}${arrSuffix}`;
     }
 
-    function renderRows(containerId, bannerId, items, emptyText, stationSituations = []) {
+    function renderRows(containerId, bannerId, items, emptyText, stationSituations = [], options = {}) {
       const container = document.getElementById(containerId);
       const banner = document.getElementById(bannerId);
       if (!container || !banner) return;
 
       if (!(containerId in visibleCounts)) visibleCounts[containerId] = PAGE_SIZE;
-      lastRendered[containerId] = { items, emptyText, stationSituations };
+      lastRendered[containerId] = { items, emptyText, stationSituations, options };
 
       const stationSitHtml = stationSituations.length
         ? `<div class="station-sits"><strong>Stasjonsmelding:</strong> ${stationSituations.map(escapeHtml).join(" • ")}</div>`
@@ -834,11 +966,33 @@
           : "";
 
         let incomingHtml = "";
+        let trainProgressHtml = "";
         if (!x.cancelled && x.incoming) {
           const isLate = typeof x.incoming.delayMin === "number" && x.incoming.delayMin >= 3;
           const cls = isLate ? "incoming late" : "incoming";
           incomingHtml = `<div class="${cls}">${formatIncomingLine(x.incoming)}${renderMatchBadge(x.incoming.matchType)}</div>`;
+          if (options.showIncomingProgress) {
+            trainProgressHtml = renderProgressBar({
+              line: x.incoming.line || x.line,
+              originLabel: x.incoming.from || "Gjøvik",
+              destinationLabel: "Oslo S",
+              stops: GJOVIKBANEN_STOPS,
+              lastPassed: x.incoming.lastPassed,
+              titlePrefix: "Innkommende sist passert"
+            });
+          }
         }
+
+        const busProgressHtml = (!x.cancelled && mode === "bus" && x.lastPassed?.name)
+          ? renderProgressBar({
+              line: x.line,
+              originLabel: x.originName || null,
+              destinationLabel: x.destination || null,
+              stops: BUS_CORRIDORS[String(x.line || "").toUpperCase()] || null,
+              lastPassed: x.lastPassed.name,
+              titlePrefix: "Buss sist passert"
+            })
+          : "";
 
         const c = x.conflict;
         const diffParts = [];
@@ -889,7 +1043,9 @@
               </div>
               <div class="sub">${escapeHtml(x.destination)}</div>
               ${incomingHtml}
+              ${trainProgressHtml}
               ${posHtml}
+              ${busProgressHtml}
               ${sitHtml}
               ${diffHtml}
             </div>
@@ -1038,7 +1194,7 @@
             [osloItems, anebyItems]
           );
 
-          renderRows("toList", "toBanner", osloItems, "Ingen R30/R31-avganger funnet fra Oslo S neste 5 timer", osloData.stationSituations);
+          renderRows("toList", "toBanner", osloItems, "Ingen R30/R31-avganger funnet fra Oslo S neste 5 timer", osloData.stationSituations, { showIncomingProgress: true });
           renderRows("fromList", "fromBanner", anebyItems, "Ingen R30/R31-avganger mot Oslo S funnet fra Åneby", anebyData.stationSituations);
 
           const bnSuffix = debug.banenorMeta?.fresh ? ` • Bane NOR aktiv (${debug.banenorMeta.ageMin} min gammel)` : "";
@@ -1084,6 +1240,7 @@
       } finally {
         debugEl.textContent = JSON.stringify(debug, null, 2);
         loadRegularityAndEmissions();
+        loadPunctualityBadge();
         countdown = 60;
         isLoading = false;
       }
@@ -1105,7 +1262,7 @@
       visibleCounts[id] = (visibleCounts[id] || PAGE_SIZE) + PAGE_SIZE;
       const prev = lastRendered[id];
       if (prev) {
-        renderRows(id, id.replace("List", "Banner"), prev.items, prev.emptyText, prev.stationSituations);
+        renderRows(id, id.replace("List", "Banner"), prev.items, prev.emptyText, prev.stationSituations, prev.options || {});
       }
     });
 
