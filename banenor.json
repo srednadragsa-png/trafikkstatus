@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T14:57:29.508Z",
+  "generatedAt": "2027-01-01T15:01:38.477Z",
   "source": "Entur Journey Planner v3 (GraphQL arrivalDeparture: both) + SIRI ET",
   "count": 15,
   "departures": [
@@ -65,7 +65,7 @@
       "vehicleRef": "VYG:ServiceJourney:225_792614-R",
       "incomingLine": "R31",
       "incomingFrom": "Gjøvik stasjon",
-      "incomingLastPassed": "Harestua stasjon",
+      "incomingLastPassed": "Hakadal stasjon",
       "incomingAimedArrival": "2027-01-01T16:45:00+01:00",
       "incomingExpectedArrival": "2027-01-01T16:45:00+01:00",
       "incomingDelayMin": 0,
