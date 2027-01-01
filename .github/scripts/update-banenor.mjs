@@ -37,7 +37,7 @@ function findLastPassedStop(calls) {
     const stopName = c?.quay?.stopPlace?.name || "";
     if (stopId === OSLO_ID || /oslo\s*s/i.test(stopName)) continue;
 
-    // 1. Faktisk avgang/ankomst fra Entur (sikreste kilde)
+    // 1. Faktisk avgang/ankomst fra Entur
     if (c.actualDepartureTime || c.actualArrivalTime) {
       return stopName;
     }
@@ -70,15 +70,9 @@ async function fetchVehicleRefsByJourney() {
       },
       signal: controller.signal
     });
-
-    const text = await res.text();
-    const hasVehicleRefTag = /<(?:[a-z0-9]+:)?VehicleRef\b/i.test(text);
-    console.log(
-      `SIRI ET debug: status=${res.status}, bytes=${text.length}, hasVehicleRefTag=${hasVehicleRefTag}`
-    );
-
     if (!res.ok) return map;
 
+    const text = await res.text();
     const blocks =
       text.match(
         /<(?:[a-z0-9]+:)?(?:EstimatedVehicleJourney|VehicleActivity)\b[\s\S]*?<\/(?:[a-z0-9]+:)?(?:EstimatedVehicleJourney|VehicleActivity)>/gi
@@ -119,13 +113,8 @@ async function fetchVehicleRefsByJourney() {
         for (const v of vehicleRefs) map.get(key).add(v);
       }
     }
-
-    const sampleKeys = [...map.keys()].slice(0, 5);
-    console.log(
-      `SIRI ET nøkler: blocks=${blocks.length}, mapSize=${map.size}, sampleKeys=${JSON.stringify(sampleKeys)}`
-    );
-  } catch (err) {
-    console.log(`SIRI ET debug: feil=${err?.message || String(err)}`);
+  } catch {
+    // Faller trygt tilbake på spor/tid-matching ved nettverksfeil
   } finally {
     clearTimeout(timer);
   }
@@ -249,7 +238,7 @@ function matchIncomingTrain(dep, osloArrivals) {
   const depAimedMs = new Date(dep.aimed).getTime();
   const depExpMs = new Date(dep.expected).getTime();
 
-  // Trinn 1: Primærmatch på delt VehicleRef (5–60 min etter ankomst)
+  // Trinn 1: Primærmatch på delt VehicleRef (5–60 min etter forventet ankomst)
   if (dep.vehicleRefs && dep.vehicleRefs.size > 0) {
     const byVehicle = osloArrivals
       .filter((a) => {
@@ -270,7 +259,7 @@ function matchIncomingTrain(dep, osloArrivals) {
     }
   }
 
-  // Trinn 2: Reservematch på samme spor/Quay + planlagt avgang 10–45 min etter planlagt ankomst
+  // Trinn 2: Reservematch på samme spor/Quay + planlagt avgang 10–45 min etter ankomst
   const byTrackAndTime = osloArrivals
     .filter((a) => {
       if (!dep.track || !a.track || dep.track !== a.track) return false;
@@ -287,6 +276,23 @@ function matchIncomingTrain(dep, osloArrivals) {
     return { ...byTrackAndTime[0], matchType: "track+time" };
   }
 
+  // Trinn 3: Trygg fallback på linje (R30/R31) og snutid (5–45 min) når spor mangler/avviker
+  const byLineAndTime = osloArrivals
+    .filter((a) => {
+      if (a.incomingLine !== dep.line) return false;
+      const arrAimedMs = new Date(a.incomingAimedArrival).getTime();
+      const diffMin = (depAimedMs - arrAimedMs) / 60000;
+      return diffMin >= 5 && diffMin <= 45;
+    })
+    .sort(
+      (a, b) =>
+        new Date(b.incomingAimedArrival) - new Date(a.incomingAimedArrival)
+    );
+
+  if (byLineAndTime.length) {
+    return { ...byLineAndTime[0], matchType: "track+time" };
+  }
+
   return null;
 }
 
@@ -296,13 +302,6 @@ async function main() {
     fetchStopCalls(ANEBY_ID, 80, "departures"),
     fetchVehicleRefsByJourney()
   ]);
-
-  const sampleSjIds = osloBothCalls
-    .filter(isTargetCall)
-    .map((c) => c?.serviceJourney?.id)
-    .filter(Boolean)
-    .slice(0, 5);
-  console.log(`GraphQL sample serviceJourney.id: ${JSON.stringify(sampleSjIds)}`);
 
   const osloArrivals = [];
   const osloArrivalKeys = new Set();
@@ -403,29 +402,7 @@ async function main() {
     });
   }
 
-  const osloDeps = rawDepartures.filter((d) => d.station === "OSL");
-  const arrWithRef = osloArrivals.filter((a) => a.vehicleRefs.size > 0).length;
-  const depWithRef = osloDeps.filter((d) => d.vehicleRefs.size > 0).length;
-  console.log(
-    `Omløp debug: arrWithRef=${arrWithRef}/${osloArrivals.length}, depWithRef=${depWithRef}/${osloDeps.length}`
-  );
-
-  for (const dep of osloDeps) {
-    const depExpMs = new Date(dep.expected).getTime();
-    const candidates = osloArrivals.map((a) => ({
-      line: a.incomingLine,
-      arr: a.incomingExpectedArrival,
-      diffMin: Math.round(
-        (depExpMs - new Date(a.incomingExpectedArrival).getTime()) / 60000
-      ),
-      depRefs: [...dep.vehicleRefs],
-      arrRefs: [...a.vehicleRefs],
-      shared: [...dep.vehicleRefs].some((r) => a.vehicleRefs.has(r))
-    }));
-    console.log("DEP", dep.line, dep.expected, JSON.stringify(candidates));
-  }
-
-  // 3. Kjør 2-trinns kobling på alle Oslo S-avganger
+  // 3. Kjør omløpsmatching på alle Oslo S-avganger
   const departures = rawDepartures
     .map((dep) => {
       const match =
