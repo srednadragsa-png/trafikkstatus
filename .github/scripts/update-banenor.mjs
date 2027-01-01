@@ -21,7 +21,7 @@ function delayMinutes(aimedIso, expectedIso) {
 }
 
 function isGjovikLineStop(name) {
-  return /gjøvik|jaren|roa|hakadal|nittedal|åneby|movatn|snertingdal|reinsvoll|raufoSS/i.test(
+  return /gjøvik|jaren|roa|hakadal|nittedal|åneby|movatn|snertingdal|reinsvoll|raufoss/i.test(
     String(name || "")
   );
 }
@@ -95,48 +95,62 @@ async function fetchStopCalls(stopId, limit) {
   }
 }
 
-function extractIncomingFromJourney(calls, lineCode, depMs) {
-  if (!Array.isArray(calls) || !calls.length) return null;
+function extractOsloArrivals(osloCalls, anebyCalls) {
+  const arrivals = [];
+  const seen = new Set();
 
-  const osloCalls = calls
-    .filter((c) => c?.quay?.stopPlace?.id === OSLO_ID)
-    .map((c) => {
-      const aimedArr = c.aimedArrivalTime || c.aimedDepartureTime || null;
-      const expArr = c.expectedArrivalTime || aimedArr || c.expectedDepartureTime || null;
-      return {
-        aimedArrival: aimedArr,
-        expectedArrival: expArr,
-        delayMin: delayMinutes(aimedArr, expArr)
-      };
-    })
-    .filter((c) => c.expectedArrival);
+  const register = (sj, fallbackFrom) => {
+    if (!sj?.estimatedCalls?.length) return;
+    const lineCode = String(sj?.journeyPattern?.line?.publicCode || "")
+      .trim()
+      .toUpperCase();
+    if (!TARGET_LINES.has(lineCode)) return;
 
-  if (!osloCalls.length) return null;
+    const firstStop = sj.estimatedCalls[0]?.quay?.stopPlace?.name || fallbackFrom || "";
+    if (!firstStop || /oslo\s*s/i.test(firstStop)) return;
 
-  const firstStop = calls[0]?.quay?.stopPlace?.name || "";
-  const isFromNorth = firstStop && !/oslo\s*s/i.test(firstStop);
-  if (!isFromNorth) return null;
+    const osloCall = sj.estimatedCalls.find((c) => c?.quay?.stopPlace?.id === OSLO_ID);
+    if (!osloCall) return;
 
-  const candidate = osloCalls
-    .filter((c) => {
-      const arrMs = new Date(c.expectedArrival).getTime();
-      const diffMin = (depMs - arrMs) / 60000;
-      return diffMin >= -5 && diffMin <= 120;
-    })
-    .sort((a, b) => new Date(b.expectedArrival) - new Date(a.expectedArrival))[0];
+    const aimedArr = osloCall.aimedArrivalTime || osloCall.aimedDepartureTime;
+    const expArr = osloCall.expectedArrivalTime || aimedArr || osloCall.expectedDepartureTime;
+    if (!expArr) return;
 
-  if (!candidate) return null;
+    const key = `${sj.id}|${aimedArr}`;
+    if (seen.has(key)) return;
+    seen.add(key);
 
-  return {
-    incomingLine: lineCode,
-    incomingFrom: firstStop,
-    incomingAimedArrival: candidate.aimedArrival,
-    incomingExpectedArrival: candidate.expectedArrival,
-    incomingDelayMin: candidate.delayMin
+    arrivals.push({
+      serviceJourneyId: sj.id,
+      incomingLine: lineCode,
+      incomingFrom: firstStop,
+      incomingAimedArrival: aimedArr || expArr,
+      incomingExpectedArrival: expArr,
+      incomingDelayMin: delayMinutes(aimedArr, expArr)
+    });
   };
+
+  for (const c of osloCalls) register(c.serviceJourney, "");
+  for (const c of anebyCalls) register(c.serviceJourney, "Åneby/Gjøvik");
+
+  return arrivals.sort(
+    (a, b) => new Date(a.incomingExpectedArrival) - new Date(b.incomingExpectedArrival)
+  );
 }
 
-function mapDepartures(calls, stationCode) {
+function matchIncomingByTurnaround(depMs, depJourneyId, osloArrivals) {
+  const candidates = osloArrivals.filter((a) => {
+    if (a.serviceJourneyId === depJourneyId) return true;
+    const arrMs = new Date(a.incomingExpectedArrival).getTime();
+    const diffMin = (depMs - arrMs) / 60000;
+    return diffMin >= 5 && diffMin <= 75;
+  });
+
+  if (!candidates.length) return null;
+  return candidates[candidates.length - 1];
+}
+
+function mapDepartures(calls, stationCode, osloArrivals) {
   const seenKeys = new Set();
   const result = [];
 
@@ -163,7 +177,7 @@ function mapDepartures(calls, stationCode) {
     const depMs = new Date(expected || aimed).getTime();
     const incoming =
       stationCode === "OSL"
-        ? extractIncomingFromJourney(sj?.estimatedCalls, lineCode || "R30", depMs)
+        ? matchIncomingByTurnaround(depMs, sj?.id || "", osloArrivals)
         : null;
 
     result.push({
@@ -192,9 +206,11 @@ async function main() {
     fetchStopCalls(ANEBY_ID, 80)
   ]);
 
+  const osloArrivals = extractOsloArrivals(osloCalls, anebyCalls);
+
   const departures = [
-    ...mapDepartures(osloCalls, "OSL"),
-    ...mapDepartures(anebyCalls, "ANB")
+    ...mapDepartures(osloCalls, "OSL", osloArrivals),
+    ...mapDepartures(anebyCalls, "ANB", osloArrivals)
   ].sort((a, b) => new Date(a.expected) - new Date(b.expected));
 
   const payload = {
@@ -209,7 +225,7 @@ async function main() {
   const anbCount = departures.filter((d) => d.station === "ANB").length;
   const withIncoming = departures.filter((d) => d.incomingExpectedArrival).length;
   console.log(
-    `Skrev ${OUT_FILE}: ${departures.length} avganger (OSL: ${oslCount}, ANB: ${anbCount}, med innkommende: ${withIncoming}).`
+    `Skrev ${OUT_FILE}: ${departures.length} avganger (OSL: ${oslCount}, ANB: ${anbCount}, ankomster: ${osloArrivals.length}, med innkommende: ${withIncoming}).`
   );
 }
 
