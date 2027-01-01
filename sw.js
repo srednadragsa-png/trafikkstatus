@@ -1,4 +1,4 @@
-const CACHE_NAME = "togstatus-v6";
+const CACHE_NAME = "togstatus-v7";
 
 const STATIC_ASSETS = [
   "./",
