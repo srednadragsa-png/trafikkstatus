@@ -628,9 +628,10 @@
             }
           : null;
 
-        const incoming = (match.incomingFrom || match.incomingExpectedArrival || match.incomingLine)
+        const incoming = (match.incomingFrom || match.incomingLastPassed || match.incomingExpectedArrival || match.incomingLine)
           ? {
               from: match.incomingFrom || "",
+              lastPassed: match.incomingLastPassed || "",
               line: match.incomingLine || "",
               aimedArrival: match.incomingAimedArrival || "",
               expectedArrival: match.incomingExpectedArrival || "",
@@ -727,6 +728,28 @@
       return `<span class="badge ${cls}">${escapeHtml(label)}</span>${busTag}`;
     }
 
+    function formatIncomingLine(inc) {
+      if (!inc) return "";
+      const delay = typeof inc.delayMin === "number" ? inc.delayMin : 0;
+      const statusTxt = delay > 1
+        ? `er forsinket ${delay} min`
+        : delay < -1
+          ? `ligger ${Math.abs(delay)} min foran rute`
+          : "er i rute";
+
+      const arrSuffix = inc.expectedArrival
+        ? ` (ank. ${fmtTime(inc.expectedArrival)})`
+        : "";
+
+      if (inc.lastPassed) {
+        return `Innkommende tog har passert ${escapeHtml(inc.lastPassed)} og ${statusTxt}${arrSuffix}`;
+      }
+      if (inc.from) {
+        return `Innkommende tog fra ${escapeHtml(inc.from)} ${statusTxt}${arrSuffix}`;
+      }
+      return `Innkommende tog ${statusTxt}${arrSuffix}`;
+    }
+
     function renderRows(containerId, bannerId, items, emptyText, stationSituations = []) {
       const container = document.getElementById(containerId);
       const banner = document.getElementById(bannerId);
@@ -779,23 +802,9 @@
 
         let incomingHtml = "";
         if (!x.cancelled && x.incoming) {
-          const parts = [];
-          if (x.incoming.line) parts.push(`som ${escapeHtml(x.incoming.line)}`);
-          if (x.incoming.from) parts.push(`fra ${escapeHtml(x.incoming.from)}`);
-          if (x.incoming.expectedArrival) {
-            let statusTxt = "";
-            if (typeof x.incoming.delayMin === "number") {
-              statusTxt = x.incoming.delayMin >= 1
-                ? ` • +${x.incoming.delayMin} min`
-                : " • i rute";
-            }
-            parts.push(`(ank. ${fmtTime(x.incoming.expectedArrival)}${statusTxt})`);
-          }
-          if (parts.length) {
-            const isLate = typeof x.incoming.delayMin === "number" && x.incoming.delayMin >= 3;
-            const cls = isLate ? "incoming late" : "incoming";
-            incomingHtml = `<div class="${cls}">Innkommende ${parts.join(" ")}</div>`;
-          }
+          const isLate = typeof x.incoming.delayMin === "number" && x.incoming.delayMin >= 3;
+          const cls = isLate ? "incoming late" : "incoming";
+          incomingHtml = `<div class="${cls}">${formatIncomingLine(x.incoming)}</div>`;
         }
 
         const c = x.conflict;
