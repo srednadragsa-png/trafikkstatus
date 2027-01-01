@@ -1,318 +1,232 @@
-import fs from "node:fs";
-
-const OUT_FILE = "banenor.json";
-const GRAPHQL_URL =
-  process.env.ENTUR_GRAPHQL_URL ||
-  "https://api.entur.io/journey-planner/v3/graphql";
-const CLIENT_NAME =
-  process.env.ENTUR_CLIENT_NAME || "privat-aneby-togstatus";
-
-const OSLO_ID = "NSR:StopPlace:59872";
-const ANEBY_ID = "NSR:StopPlace:502";
-const TIME_RANGE_SEC = 5 * 60 * 60;
-const TARGET_LINES = new Set(["R30", "R31"]);
-
-function delayMinutes(aimedIso, expectedIso) {
-  if (!aimedIso || !expectedIso) return null;
-  const a = new Date(aimedIso).getTime();
-  const e = new Date(expectedIso).getTime();
-  if (!Number.isFinite(a) || !Number.isFinite(e)) return null;
-  return Math.round((e - a) / 60000);
-}
-
-function normalizeLine(raw) {
-  return String(raw || "").split(":").pop().trim().toUpperCase();
-}
-
-function buildQuery(stopId, limit, arrivalDeparture = "departures") {
-  return `{
-    stopPlace(id: "${stopId}") {
-      name
-      estimatedCalls(
-        timeRange: ${TIME_RANGE_SEC},
-        numberOfDepartures: ${limit},
-        includeCancelledTrips: true,
-        arrivalDeparture: ${arrivalDeparture},
-        whiteListedModes: [rail]
-      ) {
-        forAlighting
-        forBoarding
-        aimedArrivalTime
-        expectedArrivalTime
-        aimedDepartureTime
-        expectedDepartureTime
-        cancellation
-        quay {
-          id
-          publicCode
-        }
-        destinationDisplay { frontText }
-        serviceJourney {
-          id
-          journeyPattern {
-            line {
-              id
-              publicCode
-              transportMode
-            }
-          }
-          estimatedCalls {
-            quay {
-              stopPlace {
-                id
-                name
-              }
-            }
-          }
-        }
-      }
+{
+  "generatedAt": "2027-01-01T14:07:51.131Z",
+  "source": "Entur Journey Planner v3 (GraphQL)",
+  "count": 15,
+  "departures": [
+    {
+      "station": "ANB",
+      "line": "R31",
+      "aimed": "2027-01-01T15:36:00+01:00",
+      "expected": "2027-01-01T15:36:00+01:00",
+      "track": "2",
+      "cancelled": false,
+      "destination": "Gjøvik",
+      "vehicleRef": "VYG:ServiceJourney:221_792533-R",
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null
+    },
+    {
+      "station": "OSL",
+      "line": "R31",
+      "aimed": "2027-01-01T16:04:00+01:00",
+      "expected": "2027-01-01T16:04:00+01:00",
+      "track": "6",
+      "cancelled": false,
+      "destination": "Gjøvik",
+      "vehicleRef": "VYG:ServiceJourney:223_792573-R",
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null
+    },
+    {
+      "station": "ANB",
+      "line": "R31",
+      "aimed": "2027-01-01T16:07:00+01:00",
+      "expected": "2027-01-01T16:07:00+01:00",
+      "track": "2",
+      "cancelled": false,
+      "destination": "Oslo S",
+      "vehicleRef": "VYG:ServiceJourney:222_792553-R",
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null
+    },
+    {
+      "station": "ANB",
+      "line": "R31",
+      "aimed": "2027-01-01T16:36:00+01:00",
+      "expected": "2027-01-01T16:36:00+01:00",
+      "track": "2",
+      "cancelled": false,
+      "destination": "Gjøvik",
+      "vehicleRef": "VYG:ServiceJourney:223_792573-R",
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null
+    },
+    {
+      "station": "OSL",
+      "line": "R31",
+      "aimed": "2027-01-01T17:04:00+01:00",
+      "expected": "2027-01-01T17:04:00+01:00",
+      "track": "6",
+      "cancelled": false,
+      "destination": "Gjøvik",
+      "vehicleRef": "VYG:ServiceJourney:225_792614-R",
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null
+    },
+    {
+      "station": "ANB",
+      "line": "R31",
+      "aimed": "2027-01-01T17:07:00+01:00",
+      "expected": "2027-01-01T17:07:00+01:00",
+      "track": "2",
+      "cancelled": false,
+      "destination": "Oslo S",
+      "vehicleRef": "VYG:ServiceJourney:224_792593-R",
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null
+    },
+    {
+      "station": "ANB",
+      "line": "R31",
+      "aimed": "2027-01-01T17:36:00+01:00",
+      "expected": "2027-01-01T17:36:00+01:00",
+      "track": "2",
+      "cancelled": false,
+      "destination": "Gjøvik",
+      "vehicleRef": "VYG:ServiceJourney:225_792614-R",
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null
+    },
+    {
+      "station": "OSL",
+      "line": "R31",
+      "aimed": "2027-01-01T18:04:00+01:00",
+      "expected": "2027-01-01T18:04:00+01:00",
+      "track": "6",
+      "cancelled": false,
+      "destination": "Gjøvik",
+      "vehicleRef": "VYG:ServiceJourney:227_792658-R",
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null
+    },
+    {
+      "station": "ANB",
+      "line": "R31",
+      "aimed": "2027-01-01T18:07:00+01:00",
+      "expected": "2027-01-01T18:07:00+01:00",
+      "track": "2",
+      "cancelled": false,
+      "destination": "Oslo S",
+      "vehicleRef": "VYG:ServiceJourney:226_792636-R",
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null
+    },
+    {
+      "station": "ANB",
+      "line": "R31",
+      "aimed": "2027-01-01T18:36:00+01:00",
+      "expected": "2027-01-01T18:36:00+01:00",
+      "track": "2",
+      "cancelled": false,
+      "destination": "Gjøvik",
+      "vehicleRef": "VYG:ServiceJourney:227_792658-R",
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null
+    },
+    {
+      "station": "OSL",
+      "line": "R31",
+      "aimed": "2027-01-01T19:04:00+01:00",
+      "expected": "2027-01-01T19:04:00+01:00",
+      "track": "6",
+      "cancelled": false,
+      "destination": "Gjøvik",
+      "vehicleRef": "VYG:ServiceJourney:229_792683-R",
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null
+    },
+    {
+      "station": "ANB",
+      "line": "R31",
+      "aimed": "2027-01-01T19:07:00+01:00",
+      "expected": "2027-01-01T19:07:00+01:00",
+      "track": "2",
+      "cancelled": false,
+      "destination": "Oslo S",
+      "vehicleRef": "VYG:ServiceJourney:228_792677-R",
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null
+    },
+    {
+      "station": "ANB",
+      "line": "R31",
+      "aimed": "2027-01-01T19:36:00+01:00",
+      "expected": "2027-01-01T19:36:00+01:00",
+      "track": "2",
+      "cancelled": false,
+      "destination": "Gjøvik",
+      "vehicleRef": "VYG:ServiceJourney:229_792683-R",
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null
+    },
+    {
+      "station": "OSL",
+      "line": "R31",
+      "aimed": "2027-01-01T20:04:00+01:00",
+      "expected": "2027-01-01T20:04:00+01:00",
+      "track": "6",
+      "cancelled": false,
+      "destination": "Gjøvik",
+      "vehicleRef": "VYG:ServiceJourney:231_792689-R",
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null
+    },
+    {
+      "station": "ANB",
+      "line": "R31",
+      "aimed": "2027-01-01T20:07:00+01:00",
+      "expected": "2027-01-01T20:07:00+01:00",
+      "track": "2",
+      "cancelled": false,
+      "destination": "Oslo S",
+      "vehicleRef": "VYG:ServiceJourney:230_792686-R",
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null
     }
-  }`;
+  ]
 }
-
-async function fetchStopCalls(stopId, limit, arrivalDeparture) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
-  try {
-    const res = await fetch(GRAPHQL_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "ET-Client-Name": CLIENT_NAME
-      },
-      body: JSON.stringify({
-        query: buildQuery(stopId, limit, arrivalDeparture)
-      }),
-      signal: controller.signal
-    });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status} fra Entur GraphQL (${stopId})`);
-    }
-    const json = await res.json();
-    if (json.errors?.length) {
-      throw new Error(`GraphQL-feil (${stopId}): ${json.errors[0].message}`);
-    }
-    return json.data?.stopPlace?.estimatedCalls || [];
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function isTargetCall(call) {
-  const line = call?.serviceJourney?.journeyPattern?.line;
-  const lineCode = normalizeLine(line?.publicCode || line?.id);
-  return TARGET_LINES.has(lineCode);
-}
-
-function extractVehicleRefs(call) {
-  const refs = new Set();
-  const raw = call?.serviceJourney?.id || "";
-  if (raw && !raw.includes("ServiceJourney")) {
-    refs.add(raw);
-  }
-  return refs;
-}
-
-function hasSharedVehicleRef(refsA, refsB) {
-  for (const r of refsA) {
-    if (refsB.has(r)) return true;
-  }
-  return false;
-}
-
-function matchIncomingTrain(dep, osloArrivals) {
-  const depAimedMs = new Date(dep.aimed).getTime();
-  const depExpMs = new Date(dep.expected).getTime();
-
-  // Trinn 1: Primærmatch på delt VehicleRef (5–60 min etter ankomst)
-  if (dep.vehicleRefs && dep.vehicleRefs.size > 0) {
-    const byVehicle = osloArrivals
-      .filter((a) => {
-        if (!a.vehicleRefs || a.vehicleRefs.size === 0) return false;
-        if (!hasSharedVehicleRef(dep.vehicleRefs, a.vehicleRefs)) return false;
-        const arrExpMs = new Date(a.incomingExpectedArrival).getTime();
-        const diffMin = (depExpMs - arrExpMs) / 60000;
-        return diffMin >= 5 && diffMin <= 60;
-      })
-      .sort(
-        (a, b) =>
-          new Date(b.incomingExpectedArrival) -
-          new Date(a.incomingExpectedArrival)
-      );
-
-    if (byVehicle.length) {
-      return { ...byVehicle[0], matchType: "vehicleRef" };
-    }
-  }
-
-  // Trinn 2: Reservematch på samme spor/Quay + planlagt avgang 10–45 min etter planlagt ankomst
-  const byTrackAndTime = osloArrivals
-    .filter((a) => {
-      if (!dep.track || !a.track || dep.track !== a.track) return false;
-      const arrAimedMs = new Date(a.incomingAimedArrival).getTime();
-      const diffMin = (depAimedMs - arrAimedMs) / 60000;
-      return diffMin >= 10 && diffMin <= 45;
-    })
-    .sort(
-      (a, b) =>
-        new Date(b.incomingAimedArrival) - new Date(a.incomingAimedArrival)
-    );
-
-  if (byTrackAndTime.length) {
-    return { ...byTrackAndTime[0], matchType: "track+time" };
-  }
-
-  return null;
-}
-
-async function main() {
-  const [osloBothCalls, anebyDepCalls] = await Promise.all([
-    fetchStopCalls(OSLO_ID, 250, "both"),
-    fetchStopCalls(ANEBY_ID, 80, "departures")
-  ]);
-
-  const osloArrivals = [];
-  const osloArrivalKeys = new Set();
-  const rawDepartures = [];
-  const depKeys = new Set();
-
-  // 1. Del Oslo S-kall inn i ankomster (inngående R30/R31) og avganger (utgående R30/R31)
-  for (const c of osloBothCalls) {
-    if (!isTargetCall(c)) continue;
-
-    const sj = c.serviceJourney;
-    const lineCode = normalizeLine(
-      sj?.journeyPattern?.line?.publicCode || sj?.journeyPattern?.line?.id
-    );
-    const track = String(c.quay?.publicCode || "").trim();
-    const dest = String(c.destinationDisplay?.frontText || "").trim();
-    const firstStop =
-      sj?.estimatedCalls?.[0]?.quay?.stopPlace?.name || "";
-    const vehicleRefs = extractVehicleRefs(c);
-
-    // Inngående tog til Oslo S: har aimedArrivalTime og kommer ikke fra Oslo S
-    const isIncoming =
-      Boolean(c.aimedArrivalTime || c.expectedArrivalTime) &&
-      (c.forAlighting || !c.forBoarding || /oslo\s*s/i.test(dest)) &&
-      !/oslo\s*s/i.test(firstStop);
-
-    if (isIncoming) {
-      const aimedArr = c.aimedArrivalTime || c.expectedArrivalTime;
-      const expArr = c.expectedArrivalTime || aimedArr;
-      const arrKey = `${sj?.id || ""}|${aimedArr}`;
-      if (!osloArrivalKeys.has(arrKey)) {
-        osloArrivalKeys.add(arrKey);
-        osloArrivals.push({
-          incomingLine: lineCode,
-          incomingFrom: firstStop || "Gjøvikbanen",
-          incomingAimedArrival: aimedArr,
-          incomingExpectedArrival: expArr,
-          incomingDelayMin: delayMinutes(aimedArr, expArr),
-          track,
-          vehicleRefs
-        });
-      }
-    }
-
-    // Utgående tog fra Oslo S: har aimedDepartureTime og er ikke bare avstigning
-    const isOutgoing =
-      Boolean(c.aimedDepartureTime || c.expectedDepartureTime) &&
-      c.forBoarding !== false &&
-      !/oslo\s*s/i.test(dest);
-
-    if (isOutgoing) {
-      const aimed = c.aimedDepartureTime || c.expectedDepartureTime;
-      const expected = c.expectedDepartureTime || aimed;
-      const depKey = `OSL|${sj?.id || ""}|${aimed}`;
-      if (!depKeys.has(depKey)) {
-        depKeys.add(depKey);
-        rawDepartures.push({
-          station: "OSL",
-          line: lineCode,
-          aimed,
-          expected,
-          track,
-          cancelled: Boolean(c.cancellation),
-          destination: dest,
-          vehicleRef: sj?.id || null,
-          vehicleRefs
-        });
-      }
-    }
-  }
-
-  // 2. Legg til avganger fra Åneby
-  for (const c of anebyDepCalls) {
-    if (!isTargetCall(c)) continue;
-    const sj = c.serviceJourney;
-    const lineCode = normalizeLine(
-      sj?.journeyPattern?.line?.publicCode || sj?.journeyPattern?.line?.id
-    );
-    const aimed = c.aimedDepartureTime || c.expectedDepartureTime;
-    const expected = c.expectedDepartureTime || aimed;
-    if (!aimed) continue;
-
-    const depKey = `ANB|${sj?.id || ""}|${aimed}`;
-    if (depKeys.has(depKey)) continue;
-    depKeys.add(depKey);
-
-    rawDepartures.push({
-      station: "ANB",
-      line: lineCode,
-      aimed,
-      expected,
-      track: String(c.quay?.publicCode || "").trim(),
-      cancelled: Boolean(c.cancellation),
-      destination: String(c.destinationDisplay?.frontText || "").trim(),
-      vehicleRef: sj?.id || null,
-      vehicleRefs: extractVehicleRefs(c)
-    });
-  }
-
-  // 3. Kjør 2-trinns kobling på alle Oslo S-avganger
-  const departures = rawDepartures
-    .map((dep) => {
-      const match =
-        dep.station === "OSL"
-          ? matchIncomingTrain(dep, osloArrivals)
-          : null;
-
-      return {
-        station: dep.station,
-        line: dep.line,
-        aimed: dep.aimed,
-        expected: dep.expected,
-        track: dep.track,
-        cancelled: dep.cancelled,
-        destination: dep.destination,
-        vehicleRef: dep.vehicleRef,
-        incomingLine: match?.incomingLine || null,
-        incomingFrom: match?.incomingFrom || null,
-        incomingAimedArrival: match?.incomingAimedArrival || null,
-        incomingExpectedArrival: match?.incomingExpectedArrival || null,
-        incomingDelayMin: match?.incomingDelayMin ?? null,
-        incomingMatchType: match?.matchType || null
-      };
-    })
-    .sort((a, b) => new Date(a.expected) - new Date(b.expected));
-
-  const payload = {
-    generatedAt: new Date().toISOString(),
-    source: "Entur Journey Planner v3 (GraphQL arrivalDeparture: both)",
-    count: departures.length,
-    departures
-  };
-
-  fs.writeFileSync(OUT_FILE, JSON.stringify(payload, null, 2) + "\n", "utf8");
-  const oslCount = departures.filter((d) => d.station === "OSL").length;
-  const anbCount = departures.filter((d) => d.station === "ANB").length;
-  const withIncoming = departures.filter((d) => d.incomingExpectedArrival).length;
-  console.log(
-    `Skrev ${OUT_FILE}: ${departures.length} avganger (OSL: ${oslCount}, ANB: ${anbCount}, ankomster: ${osloArrivals.length}, med innkommende: ${withIncoming}).`
-  );
-}
-
-main().catch((err) => {
-  console.error("Feil i update-banenor.mjs:", err);
-  process.exit(1);
-});
