@@ -192,9 +192,9 @@ async function main() {
 
     // Inngående tog til Oslo S: har aimedArrivalTime og ingen aimedDepartureTime, og kommer ikke fra Oslo S
     const aimedArr = c.aimedArrivalTime || c.expectedArrivalTime;
-    const isIncoming =
+ const isIncoming =
       Boolean(aimedArr) &&
-      !c.aimedDepartureTime &&
+      c.forBoarding === false &&
       !/oslo\s*s/i.test(firstStop);
 
     if (isIncoming) {
