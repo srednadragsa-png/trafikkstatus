@@ -403,12 +403,29 @@ async function main() {
     });
   }
 
-  // 3. Kjør 2-trinns kobling på alle Oslo S-avganger
+  const osloDeps = rawDepartures.filter((d) => d.station === "OSL");
   const arrWithRef = osloArrivals.filter((a) => a.vehicleRefs.size > 0).length;
-const depWithRef = rawDepartures.filter((d) => d.station === "OSL" && d.vehicleRefs.size > 0).length;
-console.log(
-  `Omløp debug: arrWithRef=${arrWithRef}/${osloArrivals.length}, depWithRef=${depWithRef}/${rawDepartures.filter((d) => d.station === "OSL").length}`
-);
+  const depWithRef = osloDeps.filter((d) => d.vehicleRefs.size > 0).length;
+  console.log(
+    `Omløp debug: arrWithRef=${arrWithRef}/${osloArrivals.length}, depWithRef=${depWithRef}/${osloDeps.length}`
+  );
+
+  for (const dep of osloDeps) {
+    const depExpMs = new Date(dep.expected).getTime();
+    const candidates = osloArrivals.map((a) => ({
+      line: a.incomingLine,
+      arr: a.incomingExpectedArrival,
+      diffMin: Math.round(
+        (depExpMs - new Date(a.incomingExpectedArrival).getTime()) / 60000
+      ),
+      depRefs: [...dep.vehicleRefs],
+      arrRefs: [...a.vehicleRefs],
+      shared: [...dep.vehicleRefs].some((r) => a.vehicleRefs.has(r))
+    }));
+    console.log("DEP", dep.line, dep.expected, JSON.stringify(candidates));
+  }
+
+  // 3. Kjør 2-trinns kobling på alle Oslo S-avganger
   const departures = rawDepartures
     .map((dep) => {
       const match =
