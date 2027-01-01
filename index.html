@@ -865,14 +865,30 @@
         if (!res.ok) return;
         const data = await res.json();
         const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo" }).format(new Date());
-        if (data?.date !== today || !data?.regularity?.today) return;
+        if (data?.date !== today) return;
 
-        const t = data.regularity.today;
-        const w = data.regularity.last7Days;
         const fmt = (n) => String(n).replace(".", ",");
 
+        if (mode === "bus") {
+          const b = data?.bus?.regularity;
+          if (!b) {
+            box.style.display = "none";
+            return;
+          }
+          todayEl.textContent = `Buss-regularitet i dag (126, 390, 390E): ${fmt(b.regularityPct)} % (${b.operated}/${b.planned} avganger • ${b.cancelled} innstilt)`;
+          weekEl.textContent = `Estimert utslipp buss i dag: ${fmt(b.totalCo2eKg)} kg CO₂e • Tog i dag: ${fmt(data?.regularity?.today?.totalCo2eKg ?? 0)} kg CO₂e`;
+          box.style.display = "block";
+          return;
+        }
+
+        if (!data?.regularity?.today) return;
+        const t = data.regularity.today;
+        const w = data.regularity.last7Days;
+        const busKg = data?.bus?.summary?.totalCo2eKg;
+        const busSuffix = typeof busKg === "number" ? ` • Buss: ${fmt(busKg)} kg CO₂e` : "";
+
         todayEl.textContent = `Tog-regularitet i dag: ${fmt(t.regularityPct)} % (${t.trainOperated}/${t.planned} tog • ${t.cancelled} innstilt, ${t.busRepl} buss for tog)`;
-        weekEl.textContent = `Siste ${w.daysCount} ${w.daysCount === 1 ? "dag" : "dager"}: ${fmt(w.regularityPct)} % (${w.trainOperated}/${w.planned} tog) • ${fmt(t.totalCo2eKg)} kg CO₂e i dag`;
+        weekEl.textContent = `Siste ${w.daysCount} ${w.daysCount === 1 ? "dag" : "dager"}: ${fmt(w.regularityPct)} % (${w.trainOperated}/${w.planned} tog) • ${fmt(t.totalCo2eKg)} kg CO₂e i dag${busSuffix}`;
         box.style.display = "block";
       } catch {
         // Skjul stille hvis emissions-daily.json ikke er generert ennå
