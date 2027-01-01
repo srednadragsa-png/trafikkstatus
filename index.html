@@ -26,7 +26,7 @@
       --r31: #2563eb;
       --accent: #38bdf8;
     }
-    * { box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
@@ -443,7 +443,7 @@
       return extractSituations(json.data?.stopPlace?.situations);
     }
 
-    function buildStopQuery(stopId, limit, modes, includeJourneyCalls = false) {
+    function buildStopQuery(stopId, limit, modes, includeJourneyCalls = true) {
       const modeList = modes.join(", ");
       const journeyCallsBlock = includeJourneyCalls
         ? `
@@ -493,7 +493,7 @@
       }`;
     }
 
-    async function postEntur(query, retries = 1) {
+    async function postEntur(query, retries = 1, timeoutMs = 8000) {
       for (let attempt = 0; attempt <= retries; attempt++) {
         try {
           const res = await fetchWithTimeout(ENDPOINT, {
@@ -503,7 +503,7 @@
               "ET-Client-Name": CLIENT_NAME
             },
             body: JSON.stringify({ query })
-          }, 8000);
+          }, timeoutMs);
           if (!res.ok) throw new Error(`HTTP ${res.status} fra Entur`);
           return await res.json();
         } catch (err) {
@@ -514,19 +514,33 @@
     }
 
     async function fetchStop(stopId, limit, modes = ["rail", "bus"]) {
-      const json = await postEntur(buildStopQuery(stopId, limit, modes, false));
-      if (json.errors && json.errors.length) {
-        throw new Error(json.errors[0].message);
+      let usedJourneyCalls = true;
+      let fallbackReason = null;
+      let json;
+
+      try {
+        json = await postEntur(buildStopQuery(stopId, limit, modes, true), 0, 10000);
+        if (json.errors && json.errors.length) {
+          throw new Error(json.errors[0].message);
+        }
+      } catch (err) {
+        usedJourneyCalls = false;
+        fallbackReason = err?.message || String(err);
+        json = await postEntur(buildStopQuery(stopId, limit, modes, false), 1, 8000);
+        if (json.errors && json.errors.length) {
+          throw new Error(json.errors[0].message);
+        }
       }
 
       const sp = json.data?.stopPlace;
       const calls = sp?.estimatedCalls || [];
+      const withActuals = calls.filter((c) => extractLastPassed(c?.serviceJourney?.estimatedCalls)).length;
 
       return {
         name: sp?.name || stopId,
         calls,
         stationSituations: extractSituations(sp?.situations),
-        journeyCallsMeta: { usedJourneyCalls: false, withActuals: 0 }
+        journeyCallsMeta: { usedJourneyCalls, withActuals, fallbackReason }
       };
     }
 
@@ -914,7 +928,7 @@
         }
       } catch (err) {
         statusEl.className = "err";
-        const msg = err?.name === "AbortError" ? "Tidsavbrudd (Entur svarte ikke innen 8s)" : err.message;
+        const msg = err?.name === "AbortError" ? "Tidsavbrudd (Entur svarte ikke innen 8–10s)" : err.message;
         statusEl.textContent = `Feil mot Entur: ${msg}`;
         debug.error = String(err);
       } finally {
