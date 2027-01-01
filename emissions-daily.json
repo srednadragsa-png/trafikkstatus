@@ -1,7 +1,7 @@
 {
   "date": "2027-01-01",
   "timezone": "Europe/Oslo",
-  "generatedAt": "2027-01-01T20:23:15.311Z",
+  "generatedAt": "2027-01-01T20:31:43.206Z",
   "source": "Entur Journey Planner v3 + estimerte utslippsfaktorer (g CO2e/km)",
   "distanceKm": 28,
   "factorsGramsPerKm": {
