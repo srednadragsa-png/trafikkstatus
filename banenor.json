@@ -1,25 +1,8 @@
 {
-  "generatedAt": "2027-01-01T16:07:53.265Z",
+  "generatedAt": "2027-01-01T16:50:38.382Z",
   "source": "Entur Journey Planner v3 (GraphQL arrivalDeparture: both) + SIRI ET",
-  "count": 14,
+  "count": 15,
   "departures": [
-    {
-      "station": "ANB",
-      "line": "R31",
-      "aimed": "2027-01-01T17:36:00+01:00",
-      "expected": "2027-01-01T17:36:00+01:00",
-      "track": "2",
-      "cancelled": false,
-      "destination": "Gjøvik",
-      "vehicleRef": "VYG:ServiceJourney:225_792614-R",
-      "incomingLine": null,
-      "incomingFrom": null,
-      "incomingLastPassed": null,
-      "incomingAimedArrival": null,
-      "incomingExpectedArrival": null,
-      "incomingDelayMin": null,
-      "incomingMatchType": null
-    },
     {
       "station": "OSL",
       "line": "R31",
@@ -29,13 +12,13 @@
       "cancelled": false,
       "destination": "Gjøvik",
       "vehicleRef": "VYG:ServiceJourney:227_792658-R",
-      "incomingLine": "R31",
-      "incomingFrom": "Gjøvik stasjon",
-      "incomingLastPassed": "Åneby stasjon",
-      "incomingAimedArrival": "2027-01-01T17:45:00+01:00",
-      "incomingExpectedArrival": "2027-01-01T17:45:00+01:00",
-      "incomingDelayMin": 0,
-      "incomingMatchType": "track+time"
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingLastPassed": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null,
+      "incomingMatchType": null
     },
     {
       "station": "ANB",
@@ -82,7 +65,7 @@
       "vehicleRef": "VYG:ServiceJourney:229_792683-R",
       "incomingLine": "R31",
       "incomingFrom": "Gjøvik stasjon",
-      "incomingLastPassed": "Eina stasjon",
+      "incomingLastPassed": "Harestua stasjon",
       "incomingAimedArrival": "2027-01-01T18:45:00+01:00",
       "incomingExpectedArrival": "2027-01-01T18:45:00+01:00",
       "incomingDelayMin": 0,
@@ -133,7 +116,7 @@
       "vehicleRef": "VYG:ServiceJourney:231_792689-R",
       "incomingLine": "R31",
       "incomingFrom": "Gjøvik stasjon",
-      "incomingLastPassed": null,
+      "incomingLastPassed": "Reinsvoll stasjon",
       "incomingAimedArrival": "2027-01-01T19:45:00+01:00",
       "incomingExpectedArrival": "2027-01-01T19:45:00+01:00",
       "incomingDelayMin": 0,
@@ -240,6 +223,40 @@
       "incomingExpectedArrival": "2027-01-01T21:45:00+01:00",
       "incomingDelayMin": 0,
       "incomingMatchType": "track+time"
+    },
+    {
+      "station": "ANB",
+      "line": "R31",
+      "aimed": "2027-01-01T22:08:00+01:00",
+      "expected": "2027-01-01T22:08:00+01:00",
+      "track": "2",
+      "cancelled": false,
+      "destination": "Oslo S",
+      "vehicleRef": "VYG:ServiceJourney:234_792698-R",
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingLastPassed": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null,
+      "incomingMatchType": null
+    },
+    {
+      "station": "ANB",
+      "line": "R31",
+      "aimed": "2027-01-01T22:40:00+01:00",
+      "expected": "2027-01-01T22:40:00+01:00",
+      "track": "2",
+      "cancelled": false,
+      "destination": "Gjøvik",
+      "vehicleRef": "VYG:ServiceJourney:235_792701-R",
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingLastPassed": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null,
+      "incomingMatchType": null
     }
   ]
 }
