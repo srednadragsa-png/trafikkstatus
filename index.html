@@ -141,6 +141,23 @@
     .sub { color: var(--muted); font-size: 0.85rem; }
     .pos { color: #7dd3fc; font-size: 0.8rem; margin-top: 3px; }
     .incoming { color: #93c5fd; font-size: 0.8rem; margin-top: 3px; }
+    .match-tag {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      vertical-align: middle;
+    }
+    .match-tag.exact {
+      background: rgba(34, 197, 94, 0.18);
+      color: #86efac;
+    }
+    .match-tag.est {
+      background: rgba(148, 163, 184, 0.18);
+      color: #cbd5e1;
+    }
     .sit { color: #fde68a; font-size: 0.8rem; margin-top: 4px; }
     .diff { color: #fbbf24; font-size: 0.78rem; margin-top: 3px; }
     .station-sits {
@@ -246,6 +263,11 @@
     </details>
 
     <footer class="disclaimer">
+      <p>
+        <strong>Om innkommende tog på Oslo S:</strong>
+        <span class="match-tag exact">Sikker match</span> betyr at ankomst og avgang deler fysisk togsett-ID (<code>VehicleRef</code>) fra SIRI ET.
+        <span class="match-tag est">Estimert</span> betyr at togsett-ID mangler i feeden og at koblingen er beregnet ut fra samme spor og 10–45 min snutid.
+      </p>
       <p>
         <strong>Kilder og ansvarsfraskrivelse:</strong> Sanntidsavganger og avviksmeldinger er hentet fra
         <a href="https://developer.entur.org/" target="_blank" rel="noopener">Entur Journey Planner v3</a>.
@@ -636,7 +658,8 @@
               aimedArrival: match.incomingAimedArrival || "",
               expectedArrival: match.incomingExpectedArrival || "",
               delayMin: typeof match.incomingDelayMin === "number" ? match.incomingDelayMin : null,
-              vehicleRef: match.vehicleRef || ""
+              vehicleRef: match.vehicleRef || "",
+              matchType: match.incomingMatchType || null
             }
           : null;
 
@@ -728,6 +751,16 @@
       return `<span class="badge ${cls}">${escapeHtml(label)}</span>${busTag}`;
     }
 
+    function renderMatchBadge(matchType) {
+      if (matchType === "vehicleRef") {
+        return `<span class="match-tag exact" title="Koblet på faktisk togsett-ID">Sikker match</span>`;
+      }
+      if (matchType === "track+time") {
+        return `<span class="match-tag est" title="Koblet på spor og snutid (10–45 min)">Estimert</span>`;
+      }
+      return "";
+    }
+
     function formatIncomingLine(inc) {
       if (!inc) return "";
       const delay = typeof inc.delayMin === "number" ? inc.delayMin : 0;
@@ -804,7 +837,7 @@
         if (!x.cancelled && x.incoming) {
           const isLate = typeof x.incoming.delayMin === "number" && x.incoming.delayMin >= 3;
           const cls = isLate ? "incoming late" : "incoming";
-          incomingHtml = `<div class="${cls}">${formatIncomingLine(x.incoming)}</div>`;
+          incomingHtml = `<div class="${cls}">${formatIncomingLine(x.incoming)}${renderMatchBadge(x.incoming.matchType)}</div>`;
         }
 
         const c = x.conflict;
@@ -964,7 +997,15 @@
             try {
               const bn = await fetchBanenorJson();
               debug.banenorMeta = { generatedAt: bn.generatedAt, ageMin: bn.ageMin, fresh: bn.fresh, count: bn.departures.length };
-              if (bn.fresh) bnDepartures = bn.departures;
+              if (bn.fresh) {
+                bnDepartures = bn.departures;
+                const oslWithIncoming = bnDepartures.filter((d) => d.station === "OSL" && d.incomingMatchType);
+                debug.banenorMeta.matchStats = {
+                  total: oslWithIncoming.length,
+                  vehicleRef: oslWithIncoming.filter((d) => d.incomingMatchType === "vehicleRef").length,
+                  trackTime: oslWithIncoming.filter((d) => d.incomingMatchType === "track+time").length
+                };
+              }
             } catch (err) {
               debug.banenorErrors.push(err.message);
             }
