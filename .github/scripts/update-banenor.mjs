@@ -20,13 +20,11 @@ function delayMinutes(aimedIso, expectedIso) {
   return Math.round((e - a) / 60000);
 }
 
-function isGjovikLineStop(name) {
-  return /gjøvik|jaren|roa|hakadal|nittedal|åneby|movatn|snertingdal|reinsvoll|raufoss/i.test(
-    String(name || "")
-  );
+function normalizeLine(raw) {
+  return String(raw || "").split(":").pop().trim().toUpperCase();
 }
 
-function buildQuery(stopId, limit) {
+function buildQuery(stopId, limit, arrivalDeparture = "departures") {
   return `{
     stopPlace(id: "${stopId}") {
       name
@@ -34,28 +32,31 @@ function buildQuery(stopId, limit) {
         timeRange: ${TIME_RANGE_SEC},
         numberOfDepartures: ${limit},
         includeCancelledTrips: true,
-        whiteListedModes: [rail, bus]
+        arrivalDeparture: ${arrivalDeparture},
+        whiteListedModes: [rail]
       ) {
+        forAlighting
+        forBoarding
         aimedArrivalTime
         expectedArrivalTime
         aimedDepartureTime
         expectedDepartureTime
         cancellation
-        quay { publicCode }
+        quay {
+          id
+          publicCode
+        }
         destinationDisplay { frontText }
         serviceJourney {
           id
           journeyPattern {
             line {
+              id
               publicCode
               transportMode
             }
           }
           estimatedCalls {
-            aimedArrivalTime
-            expectedArrivalTime
-            aimedDepartureTime
-            expectedDepartureTime
             quay {
               stopPlace {
                 id
@@ -69,7 +70,7 @@ function buildQuery(stopId, limit) {
   }`;
 }
 
-async function fetchStopCalls(stopId, limit) {
+async function fetchStopCalls(stopId, limit, arrivalDeparture) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
@@ -79,15 +80,17 @@ async function fetchStopCalls(stopId, limit) {
         "Content-Type": "application/json",
         "ET-Client-Name": CLIENT_NAME
       },
-      body: JSON.stringify({ query: buildQuery(stopId, limit) }),
+      body: JSON.stringify({
+        query: buildQuery(stopId, limit, arrivalDeparture)
+      }),
       signal: controller.signal
     });
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status} fra Entur GraphQL for ${stopId}`);
+      throw new Error(`HTTP ${res.status} fra Entur GraphQL (${stopId})`);
     }
     const json = await res.json();
     if (json.errors?.length) {
-      throw new Error(`GraphQL-feil for ${stopId}: ${json.errors[0].message}`);
+      throw new Error(`GraphQL-feil (${stopId}): ${json.errors[0].message}`);
     }
     return json.data?.stopPlace?.estimatedCalls || [];
   } finally {
@@ -95,127 +98,224 @@ async function fetchStopCalls(stopId, limit) {
   }
 }
 
-function extractOsloArrivals(osloCalls, anebyCalls) {
-  const arrivals = [];
-  const seen = new Set();
-
-  const register = (sj, fallbackFrom) => {
-    if (!sj?.estimatedCalls?.length) return;
-    const lineCode = String(sj?.journeyPattern?.line?.publicCode || "")
-      .trim()
-      .toUpperCase();
-    if (!TARGET_LINES.has(lineCode)) return;
-
-    const firstStop = sj.estimatedCalls[0]?.quay?.stopPlace?.name || fallbackFrom || "";
-    if (!firstStop || /oslo\s*s/i.test(firstStop)) return;
-
-    const osloCall = sj.estimatedCalls.find((c) => c?.quay?.stopPlace?.id === OSLO_ID);
-    if (!osloCall) return;
-
-    const aimedArr = osloCall.aimedArrivalTime || osloCall.aimedDepartureTime;
-    const expArr = osloCall.expectedArrivalTime || aimedArr || osloCall.expectedDepartureTime;
-    if (!expArr) return;
-
-    const key = `${sj.id}|${aimedArr}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-
-    arrivals.push({
-      serviceJourneyId: sj.id,
-      incomingLine: lineCode,
-      incomingFrom: firstStop,
-      incomingAimedArrival: aimedArr || expArr,
-      incomingExpectedArrival: expArr,
-      incomingDelayMin: delayMinutes(aimedArr, expArr)
-    });
-  };
-
-  for (const c of osloCalls) register(c.serviceJourney, "");
-  for (const c of anebyCalls) register(c.serviceJourney, "Åneby/Gjøvik");
-
-  return arrivals.sort(
-    (a, b) => new Date(a.incomingExpectedArrival) - new Date(b.incomingExpectedArrival)
-  );
+function isTargetCall(call) {
+  const line = call?.serviceJourney?.journeyPattern?.line;
+  const lineCode = normalizeLine(line?.publicCode || line?.id);
+  return TARGET_LINES.has(lineCode);
 }
 
-function matchIncomingByTurnaround(depMs, depJourneyId, osloArrivals) {
-  const candidates = osloArrivals.filter((a) => {
-    if (a.serviceJourneyId === depJourneyId) return true;
-    const arrMs = new Date(a.incomingExpectedArrival).getTime();
-    const diffMin = (depMs - arrMs) / 60000;
-    return diffMin >= 5 && diffMin <= 75;
-  });
-
-  if (!candidates.length) return null;
-  return candidates[candidates.length - 1];
+function extractVehicleRefs(call) {
+  const refs = new Set();
+  const raw = call?.serviceJourney?.id || "";
+  if (raw && !raw.includes("ServiceJourney")) {
+    refs.add(raw);
+  }
+  return refs;
 }
 
-function mapDepartures(calls, stationCode, osloArrivals) {
-  const seenKeys = new Set();
-  const result = [];
+function hasSharedVehicleRef(refsA, refsB) {
+  for (const r of refsA) {
+    if (refsB.has(r)) return true;
+  }
+  return false;
+}
 
-  for (const c of calls) {
-    const sj = c.serviceJourney;
-    const lineCode = String(sj?.journeyPattern?.line?.publicCode || "")
-      .trim()
-      .toUpperCase();
-    const dest = String(c.destinationDisplay?.frontText || "").trim();
-    const isRail = sj?.journeyPattern?.line?.transportMode === "rail";
+function matchIncomingTrain(dep, osloArrivals) {
+  const depAimedMs = new Date(dep.aimed).getTime();
+  const depExpMs = new Date(dep.expected).getTime();
 
-    if (!TARGET_LINES.has(lineCode) && !(isRail && isGjovikLineStop(dest))) {
-      continue;
+  // Trinn 1: Primærmatch på delt VehicleRef (5–60 min etter ankomst)
+  if (dep.vehicleRefs && dep.vehicleRefs.size > 0) {
+    const byVehicle = osloArrivals
+      .filter((a) => {
+        if (!a.vehicleRefs || a.vehicleRefs.size === 0) return false;
+        if (!hasSharedVehicleRef(dep.vehicleRefs, a.vehicleRefs)) return false;
+        const arrExpMs = new Date(a.incomingExpectedArrival).getTime();
+        const diffMin = (depExpMs - arrExpMs) / 60000;
+        return diffMin >= 5 && diffMin <= 60;
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.incomingExpectedArrival) -
+          new Date(a.incomingExpectedArrival)
+      );
+
+    if (byVehicle.length) {
+      return { ...byVehicle[0], matchType: "vehicleRef" };
     }
-
-    const aimed = c.aimedDepartureTime || c.expectedDepartureTime;
-    const expected = c.expectedDepartureTime || c.aimedDepartureTime;
-    if (!aimed && !expected) continue;
-
-    const dedupeKey = `${stationCode}|${sj?.id || ""}|${aimed}|${dest}`;
-    if (seenKeys.has(dedupeKey)) continue;
-    seenKeys.add(dedupeKey);
-
-    const depMs = new Date(expected || aimed).getTime();
-    const incoming =
-      stationCode === "OSL"
-        ? matchIncomingByTurnaround(depMs, sj?.id || "", osloArrivals)
-        : null;
-
-    result.push({
-      station: stationCode,
-      line: lineCode || "R30",
-      aimed,
-      expected,
-      track: c.quay?.publicCode || "",
-      cancelled: Boolean(c.cancellation),
-      destination: dest,
-      vehicleRef: sj?.id || null,
-      incomingLine: incoming?.incomingLine || null,
-      incomingFrom: incoming?.incomingFrom || null,
-      incomingAimedArrival: incoming?.incomingAimedArrival || null,
-      incomingExpectedArrival: incoming?.incomingExpectedArrival || null,
-      incomingDelayMin: incoming?.incomingDelayMin ?? null
-    });
   }
 
-  return result;
+  // Trinn 2: Reservematch på samme spor/Quay + planlagt avgang 10–45 min etter planlagt ankomst
+  const byTrackAndTime = osloArrivals
+    .filter((a) => {
+      if (!dep.track || !a.track || dep.track !== a.track) return false;
+      const arrAimedMs = new Date(a.incomingAimedArrival).getTime();
+      const diffMin = (depAimedMs - arrAimedMs) / 60000;
+      return diffMin >= 10 && diffMin <= 45;
+    })
+    .sort(
+      (a, b) =>
+        new Date(b.incomingAimedArrival) - new Date(a.incomingAimedArrival)
+    );
+
+  if (byTrackAndTime.length) {
+    return { ...byTrackAndTime[0], matchType: "track+time" };
+  }
+
+  return null;
 }
 
 async function main() {
-  const [osloCalls, anebyCalls] = await Promise.all([
-    fetchStopCalls(OSLO_ID, 200),
-    fetchStopCalls(ANEBY_ID, 80)
+  const [osloBothCalls, anebyDepCalls] = await Promise.all([
+    fetchStopCalls(OSLO_ID, 250, "both"),
+    fetchStopCalls(ANEBY_ID, 80, "departures")
   ]);
 
-  const osloArrivals = extractOsloArrivals(osloCalls, anebyCalls);
+  const osloArrivals = [];
+  const osloArrivalKeys = new Set();
+  const rawDepartures = [];
+  const depKeys = new Set();
 
-  const departures = [
-    ...mapDepartures(osloCalls, "OSL", osloArrivals),
-    ...mapDepartures(anebyCalls, "ANB", osloArrivals)
-  ].sort((a, b) => new Date(a.expected) - new Date(b.expected));
+  // 1. Del Oslo S-kall inn i ankomster (inngående R30/R31) og avganger (utgående R30/R31)
+  for (const c of osloBothCalls) {
+    if (!isTargetCall(c)) continue;
+
+    const sj = c.serviceJourney;
+    const lineCode = normalizeLine(
+      sj?.journeyPattern?.line?.publicCode || sj?.journeyPattern?.line?.id
+    );
+    const track = String(c.quay?.publicCode || "").trim();
+    const dest = String(c.destinationDisplay?.frontText || "").trim();
+    const firstStop =
+      sj?.estimatedCalls?.[0]?.quay?.stopPlace?.name || "";
+    const vehicleRefs = extractVehicleRefs(c);
+
+    // Inngående tog til Oslo S: har aimedArrivalTime og ingen aimedDepartureTime, og kommer ikke fra Oslo S
+    const aimedArr = c.aimedArrivalTime || c.expectedArrivalTime;
+    const isIncoming =
+      Boolean(aimedArr) &&
+      !c.aimedDepartureTime &&
+      !/oslo\s*s/i.test(firstStop);
+
+    if (isIncoming) {
+      const expArr = c.expectedArrivalTime || aimedArr;
+      const arrKey = `${sj?.id || ""}|${aimedArr}`;
+      if (!osloArrivalKeys.has(arrKey)) {
+        osloArrivalKeys.add(arrKey);
+        osloArrivals.push({
+          incomingLine: lineCode,
+          incomingFrom: firstStop || "Gjøvikbanen",
+          incomingAimedArrival: aimedArr,
+          incomingExpectedArrival: expArr,
+          incomingDelayMin: delayMinutes(aimedArr, expArr),
+          track,
+          vehicleRefs
+        });
+      }
+    }
+
+    // Utgående tog fra Oslo S: har aimedDepartureTime og er ikke bare avstigning
+    const isOutgoing =
+      Boolean(c.aimedDepartureTime || c.expectedDepartureTime) &&
+      c.forBoarding !== false &&
+      !/oslo\s*s/i.test(dest);
+
+    if (isOutgoing) {
+      const aimed = c.aimedDepartureTime || c.expectedDepartureTime;
+      const expected = c.expectedDepartureTime || aimed;
+      const depKey = `OSL|${sj?.id || ""}|${aimed}`;
+      if (!depKeys.has(depKey)) {
+        depKeys.add(depKey);
+        rawDepartures.push({
+          station: "OSL",
+          line: lineCode,
+          aimed,
+          expected,
+          track,
+          cancelled: Boolean(c.cancellation),
+          destination: dest,
+          vehicleRef: sj?.id || null,
+          vehicleRefs
+        });
+      }
+    }
+  }
+
+  // Debug-utskrift hvis det fortsatt er 0 ankomster
+  if (osloArrivals.length === 0) {
+    const sample = osloBothCalls
+      .filter(isTargetCall)
+      .slice(0, 5)
+      .map((c) => ({
+        line: normalizeLine(c?.serviceJourney?.journeyPattern?.line?.publicCode),
+        forAlighting: c.forAlighting,
+        forBoarding: c.forBoarding,
+        arr: c.aimedArrivalTime,
+        dep: c.aimedDepartureTime,
+        dest: c.destinationDisplay?.frontText,
+        firstStop: c.serviceJourney?.estimatedCalls?.[0]?.quay?.stopPlace?.name
+      }));
+    console.log("Debug (0 ankomster) – første R30/R31-kall på Oslo S:", JSON.stringify(sample));
+  }
+
+  // 2. Legg til avganger fra Åneby
+  for (const c of anebyDepCalls) {
+    if (!isTargetCall(c)) continue;
+    const sj = c.serviceJourney;
+    const lineCode = normalizeLine(
+      sj?.journeyPattern?.line?.publicCode || sj?.journeyPattern?.line?.id
+    );
+    const aimed = c.aimedDepartureTime || c.expectedDepartureTime;
+    const expected = c.expectedDepartureTime || aimed;
+    if (!aimed) continue;
+
+    const depKey = `ANB|${sj?.id || ""}|${aimed}`;
+    if (depKeys.has(depKey)) continue;
+    depKeys.add(depKey);
+
+    rawDepartures.push({
+      station: "ANB",
+      line: lineCode,
+      aimed,
+      expected,
+      track: String(c.quay?.publicCode || "").trim(),
+      cancelled: Boolean(c.cancellation),
+      destination: String(c.destinationDisplay?.frontText || "").trim(),
+      vehicleRef: sj?.id || null,
+      vehicleRefs: extractVehicleRefs(c)
+    });
+  }
+
+  // 3. Kjør 2-trinns kobling på alle Oslo S-avganger
+  const departures = rawDepartures
+    .map((dep) => {
+      const match =
+        dep.station === "OSL"
+          ? matchIncomingTrain(dep, osloArrivals)
+          : null;
+
+      return {
+        station: dep.station,
+        line: dep.line,
+        aimed: dep.aimed,
+        expected: dep.expected,
+        track: dep.track,
+        cancelled: dep.cancelled,
+        destination: dep.destination,
+        vehicleRef: dep.vehicleRef,
+        incomingLine: match?.incomingLine || null,
+        incomingFrom: match?.incomingFrom || null,
+        incomingAimedArrival: match?.incomingAimedArrival || null,
+        incomingExpectedArrival: match?.incomingExpectedArrival || null,
+        incomingDelayMin: match?.incomingDelayMin ?? null,
+        incomingMatchType: match?.matchType || null
+      };
+    })
+    .sort((a, b) => new Date(a.expected) - new Date(b.expected));
 
   const payload = {
     generatedAt: new Date().toISOString(),
-    source: "Entur Journey Planner v3 (GraphQL)",
+    source: "Entur Journey Planner v3 (GraphQL arrivalDeparture: both)",
     count: departures.length,
     departures
   };
