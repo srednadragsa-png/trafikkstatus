@@ -70,11 +70,17 @@ async function fetchVehicleRefsByJourney() {
       },
       signal: controller.signal
     });
+
+    const text = await res.text();
+    const hasVehicleRefTag = /<VehicleRef\b/i.test(text);
+    console.log(
+      `SIRI ET debug: status=${res.status}, bytes=${text.length}, hasVehicleRefTag=${hasVehicleRefTag}, sample=${JSON.stringify(text.slice(0, 180))}`
+    );
+
     if (!res.ok) return map;
 
-    const xml = await res.text();
     const blocks =
-      xml.match(/<EstimatedVehicleJourney[\s\S]*?<\/EstimatedVehicleJourney>/g) || [];
+      text.match(/<EstimatedVehicleJourney[\s\S]*?<\/EstimatedVehicleJourney>/g) || [];
 
     for (const block of blocks) {
       const journeyRef =
@@ -97,8 +103,8 @@ async function fetchVehicleRefsByJourney() {
         for (const v of vehicleRefs) map.get(key).add(v);
       }
     }
-  } catch {
-    // Faller trygt tilbake på track+time hvis SIRI ET feiler eller mangler
+  } catch (err) {
+    console.log(`SIRI ET debug: feil=${err?.message || String(err)}`);
   } finally {
     clearTimeout(timer);
   }
