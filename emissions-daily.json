@@ -1,7 +1,7 @@
 {
   "date": "2027-01-01",
   "timezone": "Europe/Oslo",
-  "generatedAt": "2027-01-01T14:13:42.671Z",
+  "generatedAt": "2027-01-01T14:21:54.127Z",
   "source": "Entur Journey Planner v3 + estimerte utslippsfaktorer (g CO2e/km)",
   "distanceKm": 28,
   "factorsGramsPerKm": {
@@ -55,16 +55,16 @@
   },
   "bus": {
     "summary": {
-      "departuresOperated": 43,
+      "departuresOperated": 44,
       "departuresCancelled": 0,
-      "totalCo2eKg": 81.7
+      "totalCo2eKg": 83.6
     },
     "regularity": {
-      "planned": 43,
-      "operated": 43,
+      "planned": 44,
+      "operated": 44,
       "cancelled": 0,
       "regularityPct": 100,
-      "totalCo2eKg": 81.7
+      "totalCo2eKg": 83.6
     },
     "byLine": {
       "126": {
@@ -73,9 +73,9 @@
         "co2eKg": 11.4
       },
       "390": {
-        "operated": 37,
+        "operated": 38,
         "cancelled": 0,
-        "co2eKg": 70.3
+        "co2eKg": 72.2
       },
       "390E": {
         "operated": 0,
@@ -147,6 +147,7 @@
     "OSL|VYG:ServiceJourney:231_792689-R|2027-01-01T20:04:00+01:00",
     "ANB|VYG:ServiceJourney:230_792686-R|2027-01-01T20:07:00+01:00",
     "BUS_CARL|INN:ServiceJourney:68066|2027-01-01T20:01:00+01:00",
-    "BUS_CARL|RUT:ServiceJourney:c5be839b192fe8421a2bc583ed5acf07|2027-01-01T20:04:00+01:00"
+    "BUS_CARL|RUT:ServiceJourney:c5be839b192fe8421a2bc583ed5acf07|2027-01-01T20:04:00+01:00",
+    "BUS_ANB|RUT:ServiceJourney:ce7d619c248dd74760e095fb139a9f09|2027-01-01T20:15:00+01:00"
   ]
 }
