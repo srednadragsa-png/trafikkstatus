@@ -9,13 +9,23 @@ const TZ = "Europe/Oslo";
 const DISTANCE_KM = 28;
 const FACTORS_GRAMS_PER_KM = {
   train: 14,       // Elektrisk tog
-  bus: 68,         // Buss for tog / dieselbuss
+  bus: 68,         // Buss for tog / rutebuss
   petrolCar: 175   // Sammenligning per personbil
 };
 
-const STOPS = [
+const RAIL_STOPS = [
   { id: "NSR:StopPlace:59872", label: "OSL", limit: 200 }, // Oslo S
   { id: "NSR:StopPlace:502", label: "ANB", limit: 60 }     // Åneby
+];
+
+const BUS_LINES = new Set(["126", "390", "390E"]);
+const EXCLUDE_ANEBY_DEST_RE = /hellerudhaugen|kongskog|brandbu|jaren|gran|lunner|hadeland|roå|movatn|gjelleråsen/i;
+const TO_OSLO_DEST_RE = /oslo|bussterminalen|jernbanetorget|carl berner/i;
+
+const BUS_STOPS = [
+  { id: "NSR:StopPlace:4771", label: "BUS_ANB", limit: 120, direction: "toOslo" },
+  { id: "NSR:StopPlace:58293", label: "BUS_TERM", limit: 800, direction: "osloHub" },
+  { id: "NSR:StopPlace:58189", label: "BUS_CARL", limit: 600, direction: "osloHub" }
 ];
 
 const today = new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(new Date());
@@ -48,7 +58,7 @@ function extractSituations(list) {
     .filter(Boolean);
 }
 
-async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
+async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -58,14 +68,15 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
   }
 }
 
-async function fetchStopCalls(stopId, limit) {
+async function fetchStopCalls(stopId, limit, modes = ["rail", "bus"]) {
+  const modeList = modes.join(", ");
   const query = `{
     stopPlace(id: "${stopId}") {
       estimatedCalls(
         timeRange: 18000,
         numberOfDepartures: ${limit},
         includeCancelledTrips: true,
-        whiteListedModes: [rail, bus]
+        whiteListedModes: [${modeList}]
       ) {
         aimedDepartureTime
         expectedDepartureTime
@@ -112,7 +123,7 @@ function loadPrevious() {
   }
 }
 
-function emptyState() {
+function emptyRailState() {
   return {
     departuresOperated: 0,
     departuresCancelled: 0,
@@ -126,7 +137,20 @@ function emptyState() {
   };
 }
 
-function summarizeDay(state) {
+function emptyBusState() {
+  return {
+    departuresOperated: 0,
+    departuresCancelled: 0,
+    totalCo2eKg: 0,
+    byLine: {
+      "126": { operated: 0, cancelled: 0, co2eKg: 0 },
+      "390": { operated: 0, cancelled: 0, co2eKg: 0 },
+      "390E": { operated: 0, cancelled: 0, co2eKg: 0 }
+    }
+  };
+}
+
+function summarizeRailDay(state) {
   const trainOperated = Math.max(0, state.departuresOperated - state.replacementBusDepartures);
   const planned = state.departuresOperated + state.departuresCancelled;
   return {
@@ -135,6 +159,17 @@ function summarizeDay(state) {
     cancelled: state.departuresCancelled,
     busRepl: state.replacementBusDepartures,
     regularityPct: pct(trainOperated, planned),
+    totalCo2eKg: round1(state.totalCo2eKg)
+  };
+}
+
+function summarizeBusDay(state) {
+  const planned = state.departuresOperated + state.departuresCancelled;
+  return {
+    planned,
+    operated: state.departuresOperated,
+    cancelled: state.departuresCancelled,
+    regularityPct: pct(state.departuresOperated, planned),
     totalCo2eKg: round1(state.totalCo2eKg)
   };
 }
@@ -158,7 +193,8 @@ async function main() {
         cancelled: prev.summary.departuresCancelled || 0,
         busRepl: prev.summary.replacementBusDepartures || 0,
         regularityPct: pct(prevTrainOp, prevPlanned),
-        totalCo2eKg: round1(prev.summary.totalCo2eKg || 0)
+        totalCo2eKg: round1(prev.summary.totalCo2eKg || 0),
+        busCo2eKg: round1(prev.bus?.summary?.totalCo2eKg || 0)
       };
     }
   }
@@ -169,7 +205,8 @@ async function main() {
   for (const k of keepKeys) trimmedHistory[k] = dailyHistory[k];
 
   const seen = new Set(isSameDay && Array.isArray(prev.seenKeys) ? prev.seenKeys : []);
-  const state = isSameDay && prev?.summary && prev?.byLine
+
+  const railState = isSameDay && prev?.summary && prev?.byLine
     ? {
         departuresOperated: prev.summary.departuresOperated || 0,
         departuresCancelled: prev.summary.departuresCancelled || 0,
@@ -181,25 +218,37 @@ async function main() {
           busReplacement: { ...(prev.byLine.busReplacement || { operated: 0, cancelled: 0, co2eKg: 0 }) }
         }
       }
-    : emptyState();
+    : emptyRailState();
 
-  const nowMs = Date.now();
+  const busState = isSameDay && prev?.bus?.summary && prev?.bus?.byLine
+    ? {
+        departuresOperated: prev.bus.summary.departuresOperated || 0,
+        departuresCancelled: prev.bus.summary.departuresCancelled || 0,
+        totalCo2eKg: prev.bus.summary.totalCo2eKg || 0,
+        byLine: {
+          "126": { ...(prev.bus.byLine["126"] || { operated: 0, cancelled: 0, co2eKg: 0 }) },
+          "390": { ...(prev.bus.byLine["390"] || { operated: 0, cancelled: 0, co2eKg: 0 }) },
+          "390E": { ...(prev.bus.byLine["390E"] || { operated: 0, cancelled: 0, co2eKg: 0 }) }
+        }
+      }
+    : emptyBusState();
+
   const trainKg = (FACTORS_GRAMS_PER_KM.train * DISTANCE_KM) / 1000;
   const busKg = (FACTORS_GRAMS_PER_KM.bus * DISTANCE_KM) / 1000;
   const carReturnKg = round1((FACTORS_GRAMS_PER_KM.petrolCar * DISTANCE_KM * 2) / 1000);
   const trainReturnKg = round1(trainKg * 2);
 
-  let added = 0;
+  let addedRail = 0;
+  let addedBus = 0;
 
-  for (const stop of STOPS) {
-    const calls = await fetchStopCalls(stop.id, stop.limit);
+  // --- 1. TOG (Oslo S og Åneby, inkl. buss for tog) ---
+  for (const stop of RAIL_STOPS) {
+    const calls = await fetchStopCalls(stop.id, stop.limit, ["rail", "bus"]);
 
     for (const c of calls) {
       const sjId = c.serviceJourney?.id;
       const aimed = c.aimedDepartureTime;
-      const expected = c.expectedDepartureTime || aimed;
       if (!sjId || !aimed) continue;
-
       if (localDateOf(aimed) !== today) continue;
 
       const line = (c.serviceJourney?.journeyPattern?.line?.publicCode || "").trim().toUpperCase();
@@ -213,32 +262,71 @@ async function main() {
       const key = `${stop.label}|${sjId}|${aimed}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      added++;
+      addedRail++;
 
       const bucket = busRepl
-        ? state.byLine.busReplacement
-        : (line === "R31" ? state.byLine.R31 : state.byLine.R30);
+        ? railState.byLine.busReplacement
+        : (line === "R31" ? railState.byLine.R31 : railState.byLine.R30);
 
       if (c.cancellation) {
-        state.departuresCancelled += 1;
+        railState.departuresCancelled += 1;
         bucket.cancelled += 1;
       } else if (busRepl) {
-        state.departuresOperated += 1;
-        state.replacementBusDepartures += 1;
-        state.totalCo2eKg = round1(state.totalCo2eKg + busKg);
+        railState.departuresOperated += 1;
+        railState.replacementBusDepartures += 1;
+        railState.totalCo2eKg = round1(railState.totalCo2eKg + busKg);
         bucket.operated += 1;
         bucket.co2eKg = round1(bucket.co2eKg + busKg);
       } else {
-        state.departuresOperated += 1;
-        state.totalCo2eKg = round1(state.totalCo2eKg + trainKg);
+        railState.departuresOperated += 1;
+        railState.totalCo2eKg = round1(railState.totalCo2eKg + trainKg);
         bucket.operated += 1;
         bucket.co2eKg = round1(bucket.co2eKg + trainKg);
       }
     }
   }
 
-  const todayStats = summarizeDay(state);
-  const allDays = [...Object.values(trimmedHistory), todayStats];
+  // --- 2. BUSS (126, 390, 390E) ---
+  for (const stop of BUS_STOPS) {
+    const calls = await fetchStopCalls(stop.id, stop.limit, ["bus"]);
+
+    for (const c of calls) {
+      const sjId = c.serviceJourney?.id;
+      const aimed = c.aimedDepartureTime;
+      if (!sjId || !aimed) continue;
+      if (localDateOf(aimed) !== today) continue;
+
+      const line = (c.serviceJourney?.journeyPattern?.line?.publicCode || "").trim().toUpperCase();
+      if (!BUS_LINES.has(line)) continue;
+
+      const dest = (c.destinationDisplay?.frontText || "").trim();
+      if (line === "390" && /nittedal\s+sentrum/i.test(dest)) continue;
+      if (stop.direction === "toOslo") {
+        if (EXCLUDE_ANEBY_DEST_RE.test(dest) || !TO_OSLO_DEST_RE.test(dest)) continue;
+      }
+
+      const key = `${stop.label}|${sjId}|${aimed}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      addedBus++;
+
+      const bucket = busState.byLine[line] || busState.byLine["390"];
+
+      if (c.cancellation) {
+        busState.departuresCancelled += 1;
+        bucket.cancelled += 1;
+      } else {
+        busState.departuresOperated += 1;
+        busState.totalCo2eKg = round1(busState.totalCo2eKg + busKg);
+        bucket.operated += 1;
+        bucket.co2eKg = round1(bucket.co2eKg + busKg);
+      }
+    }
+  }
+
+  const todayRail = summarizeRailDay(railState);
+  const todayBus = summarizeBusDay(busState);
+  const allDays = [...Object.values(trimmedHistory), todayRail];
   const weekPlanned = allDays.reduce((sum, d) => sum + (d.planned || 0), 0);
   const weekTrainOp = allDays.reduce((sum, d) => sum + (d.trainOperated || 0), 0);
 
@@ -250,17 +338,17 @@ async function main() {
     distanceKm: DISTANCE_KM,
     factorsGramsPerKm: FACTORS_GRAMS_PER_KM,
     summary: {
-      departuresOperated: state.departuresOperated,
-      departuresCancelled: state.departuresCancelled,
-      replacementBusDepartures: state.replacementBusDepartures,
-      totalCo2eKg: round1(state.totalCo2eKg),
+      departuresOperated: railState.departuresOperated,
+      departuresCancelled: railState.departuresCancelled,
+      replacementBusDepartures: railState.replacementBusDepartures,
+      totalCo2eKg: round1(railState.totalCo2eKg),
       referencePerPassengerReturnKg: {
         train: trainReturnKg,
         petrolCar: carReturnKg
       }
     },
     regularity: {
-      today: todayStats,
+      today: todayRail,
       last7Days: {
         daysCount: allDays.length,
         planned: weekPlanned,
@@ -269,12 +357,23 @@ async function main() {
       }
     },
     dailyHistory: trimmedHistory,
-    byLine: state.byLine,
-    seenKeys: [...seen].slice(-2000)
+    byLine: railState.byLine,
+    bus: {
+      summary: {
+        departuresOperated: busState.departuresOperated,
+        departuresCancelled: busState.departuresCancelled,
+        totalCo2eKg: round1(busState.totalCo2eKg)
+      },
+      regularity: todayBus,
+      byLine: busState.byLine
+    },
+    seenKeys: [...seen].slice(-4000)
   };
 
   fs.writeFileSync(OUT_FILE, JSON.stringify(payload, null, 2) + "\n", "utf8");
-  console.log(`Oppdatert ${OUT_FILE} for ${today} (+${added} nye avganger, ${todayStats.regularityPct}% tog-regularitet).`);
+  console.log(
+    `Oppdatert ${OUT_FILE} for ${today} (+${addedRail} tog, +${addedBus} buss | tog-reg ${todayRail.regularityPct}% | buss ${todayBus.totalCo2eKg} kg CO2e).`
+  );
 }
 
 main().catch((err) => {
