@@ -632,7 +632,9 @@
           ? {
               from: match.incomingFrom || "",
               line: match.incomingLine || "",
+              aimedArrival: match.incomingAimedArrival || "",
               expectedArrival: match.incomingExpectedArrival || "",
+              delayMin: typeof match.incomingDelayMin === "number" ? match.incomingDelayMin : null,
               vehicleRef: match.vehicleRef || ""
             }
           : null;
@@ -780,9 +782,19 @@
           const parts = [];
           if (x.incoming.line) parts.push(`som ${escapeHtml(x.incoming.line)}`);
           if (x.incoming.from) parts.push(`fra ${escapeHtml(x.incoming.from)}`);
-          if (x.incoming.expectedArrival) parts.push(`(ank. ${fmtTime(x.incoming.expectedArrival)})`);
+          if (x.incoming.expectedArrival) {
+            let statusTxt = "";
+            if (typeof x.incoming.delayMin === "number") {
+              statusTxt = x.incoming.delayMin >= 1
+                ? ` • +${x.incoming.delayMin} min`
+                : " • i rute";
+            }
+            parts.push(`(ank. ${fmtTime(x.incoming.expectedArrival)}${statusTxt})`);
+          }
           if (parts.length) {
-            incomingHtml = `<div class="incoming">Innkommende ${parts.join(" ")}</div>`;
+            const isLate = typeof x.incoming.delayMin === "number" && x.incoming.delayMin >= 3;
+            const cls = isLate ? "incoming late" : "incoming";
+            incomingHtml = `<div class="${cls}">Innkommende ${parts.join(" ")}</div>`;
           }
         }
 
