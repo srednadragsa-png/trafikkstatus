@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T14:21:52.753Z",
+  "generatedAt": "2027-01-01T14:28:45.755Z",
   "source": "Entur Journey Planner v3 (GraphQL arrivalDeparture: both)",
   "count": 15,
   "departures": [
@@ -31,7 +31,7 @@
       "vehicleRef": "VYG:ServiceJourney:223_792573-R",
       "incomingLine": "R31",
       "incomingFrom": "Gjøvik stasjon",
-      "incomingLastPassed": "Snippen stasjon",
+      "incomingLastPassed": "Kjelsås stasjon",
       "incomingAimedArrival": "2027-01-01T15:45:00+01:00",
       "incomingExpectedArrival": "2027-01-01T15:45:00+01:00",
       "incomingDelayMin": 0,
@@ -82,7 +82,7 @@
       "vehicleRef": "VYG:ServiceJourney:225_792614-R",
       "incomingLine": "R31",
       "incomingFrom": "Gjøvik stasjon",
-      "incomingLastPassed": "Jaren stasjon",
+      "incomingLastPassed": "Gran stasjon",
       "incomingAimedArrival": "2027-01-01T16:45:00+01:00",
       "incomingExpectedArrival": "2027-01-01T16:45:00+01:00",
       "incomingDelayMin": 0,
