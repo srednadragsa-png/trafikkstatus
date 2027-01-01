@@ -1,0 +1,57 @@
+{
+  "date": "2027-01-01",
+  "timezone": "Europe/Oslo",
+  "generatedAt": "2027-01-01T12:41:23.520Z",
+  "source": "Entur Journey Planner v3 + estimerte utslippsfaktorer (g CO2e/km)",
+  "distanceKm": 28,
+  "factorsGramsPerKm": {
+    "train": 14,
+    "bus": 68,
+    "petrolCar": 175
+  },
+  "summary": {
+    "departuresOperated": 0,
+    "departuresCancelled": 0,
+    "replacementBusDepartures": 0,
+    "totalCo2eKg": 0,
+    "referencePerPassengerReturnKg": {
+      "train": 0.8,
+      "petrolCar": 9.8
+    }
+  },
+  "regularity": {
+    "today": {
+      "planned": 0,
+      "trainOperated": 0,
+      "cancelled": 0,
+      "busRepl": 0,
+      "regularityPct": 100,
+      "totalCo2eKg": 0
+    },
+    "last7Days": {
+      "daysCount": 1,
+      "planned": 0,
+      "trainOperated": 0,
+      "regularityPct": 100
+    }
+  },
+  "dailyHistory": {},
+  "byLine": {
+    "R30": {
+      "operated": 0,
+      "cancelled": 0,
+      "co2eKg": 0
+    },
+    "R31": {
+      "operated": 0,
+      "cancelled": 0,
+      "co2eKg": 0
+    },
+    "busReplacement": {
+      "operated": 0,
+      "cancelled": 0,
+      "co2eKg": 0
+    }
+  },
+  "seenKeys": []
+}
