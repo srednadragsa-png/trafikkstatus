@@ -201,7 +201,6 @@ async function main() {
       if (!sjId || !aimed) continue;
 
       if (localDateOf(aimed) !== today) continue;
-      if (new Date(expected).getTime() > nowMs) continue;
 
       const line = (c.serviceJourney?.journeyPattern?.line?.publicCode || "").trim().toUpperCase();
       const mode = c.serviceJourney?.journeyPattern?.line?.transportMode || "";
