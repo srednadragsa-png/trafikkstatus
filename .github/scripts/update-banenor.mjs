@@ -78,16 +78,6 @@ async function fetchVehicleRefsByJourney() {
         /<(?:[a-z0-9]+:)?(?:EstimatedVehicleJourney|VehicleActivity)\b[\s\S]*?<\/(?:[a-z0-9]+:)?(?:EstimatedVehicleJourney|VehicleActivity)>/gi
       ) || [];
 
-    // Engangssjekk: finnes fysisk togsett-ID (75-52..75-61 / 7552..7561) noe sted i XML-en?
-    const unitHits = [
-      ...text.matchAll(/.{0,35}\b75-?(?:5[2-9]|6[01])\b.{0,35}/g)
-    ]
-      .map((m) => m[0].replace(/\s+/g, " ").trim())
-      .slice(0, 10);
-    console.log(
-      `SIRI ET 75G-søk: treff=${unitHits.length}, utdrag=${JSON.stringify(unitHits)}`
-    );
-
     for (const block of blocks) {
       const journeyRefs = [
         ...block.matchAll(
