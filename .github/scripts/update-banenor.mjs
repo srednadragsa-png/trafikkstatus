@@ -24,6 +24,35 @@ function normalizeLine(raw) {
   return String(raw || "").split(":").pop().trim().toUpperCase();
 }
 
+function findLastPassedStop(calls) {
+  if (!Array.isArray(calls) || !calls.length) return null;
+  const nowMs = Date.now();
+
+  for (let i = calls.length - 1; i >= 0; i--) {
+    const c = calls[i];
+    const stopId = c?.quay?.stopPlace?.id || "";
+    const stopName = c?.quay?.stopPlace?.name || "";
+    if (stopId === OSLO_ID || /oslo\s*s/i.test(stopName)) continue;
+
+    // 1. Faktisk avgang/ankomst fra Entur (sikreste kilde)
+    if (c.actualDepartureTime || c.actualArrivalTime) {
+      return stopName;
+    }
+
+    // 2. Fallback: forventet tid har passert
+    const expTime =
+      c.expectedDepartureTime ||
+      c.expectedArrivalTime ||
+      c.aimedDepartureTime ||
+      c.aimedArrivalTime;
+    if (expTime && new Date(expTime).getTime() <= nowMs) {
+      return stopName;
+    }
+  }
+
+  return null;
+}
+
 function buildQuery(stopId, limit, arrivalDeparture = "departures") {
   return `{
     stopPlace(id: "${stopId}") {
@@ -57,6 +86,12 @@ function buildQuery(stopId, limit, arrivalDeparture = "departures") {
             }
           }
           estimatedCalls {
+            aimedArrivalTime
+            expectedArrivalTime
+            actualArrivalTime
+            aimedDepartureTime
+            expectedDepartureTime
+            actualDepartureTime
             quay {
               stopPlace {
                 id
@@ -190,9 +225,9 @@ async function main() {
       sj?.estimatedCalls?.[0]?.quay?.stopPlace?.name || "";
     const vehicleRefs = extractVehicleRefs(c);
 
-    // Inngående tog til Oslo S: har aimedArrivalTime og ingen aimedDepartureTime, og kommer ikke fra Oslo S
+    // Inngående tog til Oslo S
     const aimedArr = c.aimedArrivalTime || c.expectedArrivalTime;
- const isIncoming =
+    const isIncoming =
       Boolean(aimedArr) &&
       c.forBoarding === false &&
       !/oslo\s*s/i.test(firstStop);
@@ -205,6 +240,7 @@ async function main() {
         osloArrivals.push({
           incomingLine: lineCode,
           incomingFrom: firstStop || "Gjøvikbanen",
+          incomingLastPassed: findLastPassedStop(sj?.estimatedCalls),
           incomingAimedArrival: aimedArr,
           incomingExpectedArrival: expArr,
           incomingDelayMin: delayMinutes(aimedArr, expArr),
@@ -214,7 +250,7 @@ async function main() {
       }
     }
 
-    // Utgående tog fra Oslo S: har aimedDepartureTime og er ikke bare avstigning
+    // Utgående tog fra Oslo S
     const isOutgoing =
       Boolean(c.aimedDepartureTime || c.expectedDepartureTime) &&
       c.forBoarding !== false &&
@@ -239,23 +275,6 @@ async function main() {
         });
       }
     }
-  }
-
-  // Debug-utskrift hvis det fortsatt er 0 ankomster
-  if (osloArrivals.length === 0) {
-    const sample = osloBothCalls
-      .filter(isTargetCall)
-      .slice(0, 5)
-      .map((c) => ({
-        line: normalizeLine(c?.serviceJourney?.journeyPattern?.line?.publicCode),
-        forAlighting: c.forAlighting,
-        forBoarding: c.forBoarding,
-        arr: c.aimedArrivalTime,
-        dep: c.aimedDepartureTime,
-        dest: c.destinationDisplay?.frontText,
-        firstStop: c.serviceJourney?.estimatedCalls?.[0]?.quay?.stopPlace?.name
-      }));
-    console.log("Debug (0 ankomster) – første R30/R31-kall på Oslo S:", JSON.stringify(sample));
   }
 
   // 2. Legg til avganger fra Åneby
@@ -305,6 +324,7 @@ async function main() {
         vehicleRef: dep.vehicleRef,
         incomingLine: match?.incomingLine || null,
         incomingFrom: match?.incomingFrom || null,
+        incomingLastPassed: match?.incomingLastPassed || null,
         incomingAimedArrival: match?.incomingAimedArrival || null,
         incomingExpectedArrival: match?.incomingExpectedArrival || null,
         incomingDelayMin: match?.incomingDelayMin ?? null,
