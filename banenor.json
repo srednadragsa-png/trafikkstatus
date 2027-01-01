@@ -1,25 +1,8 @@
 {
-  "generatedAt": "2027-01-01T21:16:58.290Z",
+  "generatedAt": "2027-01-01T21:56:22.105Z",
   "source": "Entur Journey Planner v3 (GraphQL arrivalDeparture: both) + SIRI ET",
-  "count": 6,
+  "count": 5,
   "departures": [
-    {
-      "station": "ANB",
-      "line": "R31",
-      "aimed": "2027-01-01T22:40:00+01:00",
-      "expected": "2027-01-01T22:40:00+01:00",
-      "track": "2",
-      "cancelled": false,
-      "destination": "Gjøvik",
-      "vehicleRef": "VYG:ServiceJourney:235_792701-R",
-      "incomingLine": null,
-      "incomingFrom": null,
-      "incomingLastPassed": null,
-      "incomingAimedArrival": null,
-      "incomingExpectedArrival": null,
-      "incomingDelayMin": null,
-      "incomingMatchType": null
-    },
     {
       "station": "OSL",
       "line": "R31",
@@ -29,13 +12,13 @@
       "cancelled": false,
       "destination": "Jaren",
       "vehicleRef": "VYG:ServiceJourney:237-OSL_949845-R",
-      "incomingLine": "R31",
-      "incomingFrom": "Gjøvik stasjon",
-      "incomingLastPassed": "Nittedal stasjon",
-      "incomingAimedArrival": "2027-01-01T22:46:00+01:00",
-      "incomingExpectedArrival": "2027-01-01T22:46:00+01:00",
-      "incomingDelayMin": 0,
-      "incomingMatchType": "track+time"
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingLastPassed": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null,
+      "incomingMatchType": null
     },
     {
       "station": "ANB",
@@ -82,7 +65,7 @@
       "vehicleRef": "VYG:ServiceJourney:239_792710-R",
       "incomingLine": "R31",
       "incomingFrom": "Gjøvik stasjon",
-      "incomingLastPassed": "Bleiken stasjon",
+      "incomingLastPassed": "Harestua stasjon",
       "incomingAimedArrival": "2027-01-01T23:46:00+01:00",
       "incomingExpectedArrival": "2027-01-01T23:46:00+01:00",
       "incomingDelayMin": 0,
