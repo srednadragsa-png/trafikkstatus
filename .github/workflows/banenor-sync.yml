@@ -3,7 +3,7 @@ name: Sync Bane NOR & Emissions
 on:
   schedule:
     - cron: "*/15 * * * *"
-  workflow_dispatch:
+  workflow_dispatch: {}
 
 permissions:
   contents: write
@@ -16,7 +16,7 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Node.js
@@ -24,29 +24,29 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Update banenor.json (with incoming train links)
+        env:
+          BANENOR_SIRI_URL: ${{ secrets.BANENOR_SIRI_URL || vars.BANENOR_SIRI_URL }}
+          ENTUR_CLIENT_NAME: privat-aneby-togstatus
+        run: |
+          if [ -z "$BANENOR_SIRI_URL" ]; then
+            echo "BANENOR_SIRI_URL ikke satt – bruker standard URL i skriptet."
+          fi
+          node .github/scripts/update-banenor.mjs
+
       - name: Update emissions-daily.json
         env:
           ENTUR_CLIENT_NAME: privat-aneby-togstatus
         run: node .github/scripts/update-emissions.mjs
 
-      # Behold eller tilpass ditt eksisterende Bane NOR-steg her hvis du
-      # fortsatt oppdaterer banenor.json i samme workflow.
-
       - name: Commit and push changes
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git add emissions-daily.json
-          if [ -f banenor.json ]; then
-            git add banenor.json
-          fi
-
+          git add banenor.json emissions-daily.json
           if git diff --staged --quiet; then
             echo "Ingen endringer å committe."
-            exit 0
+          else
+            git commit -m "chore: sync banenor.json and emissions-daily.json"
+            git push
           fi
-
-          git commit -m "chore: update emissions-daily.json"
-          git pull --rebase --autostash origin main
-          git push
