@@ -5,14 +5,11 @@ const ENDPOINT = "https://api.entur.io/journey-planner/v3/graphql";
 const CLIENT_NAME = process.env.ENTUR_CLIENT_NAME || "privat-aneby-togstatus";
 const TZ = "Europe/Oslo";
 
-// Strekning Åneby <-> Oslo S er ca. 28 km.
-// Faktorene under er konservative estimater i gram CO2e per avgang/strekning (fallback).
-// Hvis du senere vil hente ferske faktorer fra Entur Emissions Calculator API,
-// kan du oppdatere objektet `FACTORS_GRAMS_PER_KM`.
+// Strekning Åneby <-> Oslo S er ca. 28 km (konservative fallback-estimater i g CO2e/km)
 const DISTANCE_KM = 28;
 const FACTORS_GRAMS_PER_KM = {
-  train: 14,       // Elektrisk tog (estimat)
-  bus: 68,         // Buss for tog / dieselbuss (estimat)
+  train: 14,       // Elektrisk tog
+  bus: 68,         // Buss for tog / dieselbuss
   petrolCar: 175   // Sammenligning per personbil
 };
 
@@ -25,6 +22,15 @@ const today = new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(new Date
 
 function localDateOf(iso) {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: TZ }).format(new Date(iso));
+}
+
+function round1(num) {
+  return Math.round(num * 10) / 10;
+}
+
+function pct(part, total) {
+  if (!total) return 100.0;
+  return Math.round((part / total) * 1000) / 10;
 }
 
 function isReplacementBus(transportMode, situations) {
@@ -120,13 +126,47 @@ function emptyState() {
   };
 }
 
-function round1(num) {
-  return Math.round(num * 10) / 10;
+function summarizeDay(state) {
+  const trainOperated = Math.max(0, state.departuresOperated - state.replacementBusDepartures);
+  const planned = state.departuresOperated + state.departuresCancelled;
+  return {
+    planned,
+    trainOperated,
+    cancelled: state.departuresCancelled,
+    busRepl: state.replacementBusDepartures,
+    regularityPct: pct(trainOperated, planned),
+    totalCo2eKg: round1(state.totalCo2eKg)
+  };
 }
 
 async function main() {
   const prev = loadPrevious();
   const isSameDay = prev?.date === today;
+
+  const dailyHistory = (prev?.dailyHistory && typeof prev.dailyHistory === "object")
+    ? { ...prev.dailyHistory }
+    : {};
+
+  // Ved datobyttet: arkiver gårsdagen i dailyHistory
+  if (prev?.date && prev.date !== today && prev.summary) {
+    const prevTrainOp = Math.max(0, (prev.summary.departuresOperated || 0) - (prev.summary.replacementBusDepartures || 0));
+    const prevPlanned = (prev.summary.departuresOperated || 0) + (prev.summary.departuresCancelled || 0);
+    if (prevPlanned > 0) {
+      dailyHistory[prev.date] = {
+        planned: prevPlanned,
+        trainOperated: prevTrainOp,
+        cancelled: prev.summary.departuresCancelled || 0,
+        busRepl: prev.summary.replacementBusDepartures || 0,
+        regularityPct: pct(prevTrainOp, prevPlanned),
+        totalCo2eKg: round1(prev.summary.totalCo2eKg || 0)
+      };
+    }
+  }
+
+  // Behold kun siste 7 dager i historikken
+  const keepKeys = Object.keys(dailyHistory).sort().slice(-7);
+  const trimmedHistory = {};
+  for (const k of keepKeys) trimmedHistory[k] = dailyHistory[k];
 
   const seen = new Set(isSameDay && Array.isArray(prev.seenKeys) ? prev.seenKeys : []);
   const state = isSameDay && prev?.summary && prev?.byLine
@@ -160,23 +200,17 @@ async function main() {
       const expected = c.expectedDepartureTime || aimed;
       if (!sjId || !aimed) continue;
 
-      // Kun tell avganger som tilhører dagens dato i Europe/Oslo
       if (localDateOf(aimed) !== today) continue;
-
-      // Kun tell avganger som allerede har gått (eller er innenfor siste minutt)
-      const expMs = new Date(expected).getTime();
-      if (expMs > nowMs) continue;
+      if (new Date(expected).getTime() > nowMs) continue;
 
       const line = (c.serviceJourney?.journeyPattern?.line?.publicCode || "").trim().toUpperCase();
       const mode = c.serviceJourney?.journeyPattern?.line?.transportMode || "";
       const situations = extractSituations(c.situations);
       const busRepl = isReplacementBus(mode, situations);
 
-      // Filtrer til R30, R31 eller buss for tog på Gjøvikbanen
       const isRelevant = line === "R30" || line === "R31" || (busRepl && /gjøvik|jaren|hakadal|åneby|oslo/i.test(c.destinationDisplay?.frontText || ""));
       if (!isRelevant) continue;
 
-      // Dedupliser på stasjon + reise-ID + planlagt avgangstid
       const key = `${stop.label}|${sjId}|${aimed}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -204,6 +238,11 @@ async function main() {
     }
   }
 
+  const todayStats = summarizeDay(state);
+  const allDays = [...Object.values(trimmedHistory), todayStats];
+  const weekPlanned = allDays.reduce((sum, d) => sum + (d.planned || 0), 0);
+  const weekTrainOp = allDays.reduce((sum, d) => sum + (d.trainOperated || 0), 0);
+
   const payload = {
     date: today,
     timezone: TZ,
@@ -221,12 +260,22 @@ async function main() {
         petrolCar: carReturnKg
       }
     },
+    regularity: {
+      today: todayStats,
+      last7Days: {
+        daysCount: allDays.length,
+        planned: weekPlanned,
+        trainOperated: weekTrainOp,
+        regularityPct: pct(weekTrainOp, weekPlanned)
+      }
+    },
+    dailyHistory: trimmedHistory,
     byLine: state.byLine,
     seenKeys: [...seen].slice(-2000)
   };
 
   fs.writeFileSync(OUT_FILE, JSON.stringify(payload, null, 2) + "\n", "utf8");
-  console.log(`Oppdatert ${OUT_FILE} for ${today} (+${added} nye avganger, totalt ${state.departuresOperated} kjørt).`);
+  console.log(`Oppdatert ${OUT_FILE} for ${today} (+${added} nye avganger, ${todayStats.regularityPct}% tog-regularitet).`);
 }
 
 main().catch((err) => {
