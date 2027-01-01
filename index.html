@@ -60,6 +60,18 @@
       background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 0.9rem;
     }
     #globalStatus.err { border-color: var(--bad); color: #fecaca; }
+    #regularityBox {
+      display: none;
+      margin: 0 0 14px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+    #regLineToday { color: var(--text); font-weight: 600; }
+    #regLineWeek { margin-top: 3px; }
     #globalAlerts {
       display: none;
       margin-bottom: 16px;
@@ -208,6 +220,11 @@
 
     <div id="globalStatus">Starter…</div>
 
+    <div id="regularityBox">
+      <div id="regLineToday"></div>
+      <div id="regLineWeek"></div>
+    </div>
+
     <div id="globalAlerts" role="alert"></div>
 
     <div id="boardGrid" class="grid"></div>
@@ -271,6 +288,9 @@
     const ENABLE_BANENOR = true;
     const BANENOR_JSON_URL = "./banenor.json";
     const BANENOR_MAX_AGE_MIN = 30;
+
+    // Dagsregnskap og regularitet generert av GitHub Actions
+    const EMISSIONS_JSON_URL = "./emissions-daily.json";
 
     // Destinasjoner som filtreres bort på Åneby → Oslo
     const EXCLUDE_ANEBY_DEST_RE = /hellerudhaugen|kongskog|brandbu|jaren|gran|lunner|hadeland|roå|movatn|gjelleråsen/i;
@@ -834,6 +854,31 @@
         .sort((a, b) => new Date(a.expected) - new Date(b.expected));
     }
 
+    async function loadRegularityAndEmissions() {
+      const box = document.getElementById("regularityBox");
+      const todayEl = document.getElementById("regLineToday");
+      const weekEl = document.getElementById("regLineWeek");
+      if (!box || !todayEl || !weekEl) return;
+
+      try {
+        const res = await fetchWithTimeout(`${EMISSIONS_JSON_URL}?t=${Date.now()}`, { cache: "no-store" }, 5000);
+        if (!res.ok) return;
+        const data = await res.json();
+        const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo" }).format(new Date());
+        if (data?.date !== today || !data?.regularity?.today) return;
+
+        const t = data.regularity.today;
+        const w = data.regularity.last7Days;
+        const fmt = (n) => String(n).replace(".", ",");
+
+        todayEl.textContent = `Tog-regularitet i dag: ${fmt(t.regularityPct)} % (${t.trainOperated}/${t.planned} tog • ${t.cancelled} innstilt, ${t.busRepl} buss for tog)`;
+        weekEl.textContent = `Siste ${w.daysCount} ${w.daysCount === 1 ? "dag" : "dager"}: ${fmt(w.regularityPct)} % (${w.trainOperated}/${w.planned} tog) • ${fmt(t.totalCo2eKg)} kg CO₂e i dag`;
+        box.style.display = "block";
+      } catch {
+        // Skjul stille hvis emissions-daily.json ikke er generert ennå
+      }
+    }
+
     async function loadAll() {
       if (isLoading) return;
       isLoading = true;
@@ -933,6 +978,7 @@
         debug.error = String(err);
       } finally {
         debugEl.textContent = JSON.stringify(debug, null, 2);
+        loadRegularityAndEmissions();
         countdown = 60;
         isLoading = false;
       }
