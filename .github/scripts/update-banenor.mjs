@@ -72,37 +72,54 @@ async function fetchVehicleRefsByJourney() {
     });
 
     const text = await res.text();
-    const hasVehicleRefTag = /<VehicleRef\b/i.test(text);
+    const hasVehicleRefTag = /<(?:[a-z0-9]+:)?VehicleRef\b/i.test(text);
     console.log(
-      `SIRI ET debug: status=${res.status}, bytes=${text.length}, hasVehicleRefTag=${hasVehicleRefTag}, sample=${JSON.stringify(text.slice(0, 180))}`
+      `SIRI ET debug: status=${res.status}, bytes=${text.length}, hasVehicleRefTag=${hasVehicleRefTag}`
     );
 
     if (!res.ok) return map;
 
     const blocks =
-      text.match(/<EstimatedVehicleJourney[\s\S]*?<\/EstimatedVehicleJourney>/g) || [];
+      text.match(
+        /<(?:[a-z0-9]+:)?(?:EstimatedVehicleJourney|VehicleActivity)\b[\s\S]*?<\/(?:[a-z0-9]+:)?(?:EstimatedVehicleJourney|VehicleActivity)>/gi
+      ) || [];
 
     for (const block of blocks) {
-      const journeyRef =
-        block.match(/<DatedVehicleJourneyRef>([^<]+)<\/DatedVehicleJourneyRef>/)?.[1] ||
-        block.match(
-          /<FramedVehicleJourneyRef>[\s\S]*?<DatedVehicleJourneyRef>([^<]+)<\/DatedVehicleJourneyRef>/
-        )?.[1];
+      const journeyRefs = [
+        ...block.matchAll(
+          /<(?:[a-z0-9]+:)?(?:DatedVehicleJourneyRef|VehicleJourneyRef)[^>]*>([^<]+)<\/(?:[a-z0-9]+:)?(?:DatedVehicleJourneyRef|VehicleJourneyRef)>/gi
+        )
+      ]
+        .map((m) => m[1].trim())
+        .filter(Boolean);
 
       const vehicleRefs = [
-        ...block.matchAll(/<VehicleRef[^>]*>([^<]+)<\/VehicleRef>/g)
-      ].map((m) => m[1].trim());
+        ...block.matchAll(
+          /<(?:[a-z0-9]+:)?VehicleRef[^>]*>([^<]+)<\/(?:[a-z0-9]+:)?VehicleRef>/gi
+        )
+      ]
+        .map((m) => m[1].trim())
+        .filter(Boolean);
 
-      if (!journeyRef || !vehicleRefs.length) continue;
+      if (!journeyRefs.length || !vehicleRefs.length) continue;
 
-      const cleanId = journeyRef.split(":").pop();
-      const keys = new Set([journeyRef, cleanId]);
+      const keys = new Set();
+      for (const jr of journeyRefs) {
+        keys.add(jr);
+        const cleanId = jr.split(":").pop();
+        if (cleanId) keys.add(cleanId);
+      }
 
       for (const key of keys) {
         if (!map.has(key)) map.set(key, new Set());
         for (const v of vehicleRefs) map.get(key).add(v);
       }
     }
+
+    const sampleKeys = [...map.keys()].slice(0, 5);
+    console.log(
+      `SIRI ET nøkler: blocks=${blocks.length}, mapSize=${map.size}, sampleKeys=${JSON.stringify(sampleKeys)}`
+    );
   } catch (err) {
     console.log(`SIRI ET debug: feil=${err?.message || String(err)}`);
   } finally {
@@ -272,6 +289,13 @@ async function main() {
     fetchStopCalls(ANEBY_ID, 80, "departures"),
     fetchVehicleRefsByJourney()
   ]);
+
+  const sampleSjIds = osloBothCalls
+    .filter(isTargetCall)
+    .map((c) => c?.serviceJourney?.id)
+    .filter(Boolean)
+    .slice(0, 5);
+  console.log(`GraphQL sample serviceJourney.id: ${JSON.stringify(sampleSjIds)}`);
 
   const osloArrivals = [];
   const osloArrivalKeys = new Set();
