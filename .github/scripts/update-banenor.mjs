@@ -107,7 +107,11 @@ async function fetchVehicleRefsByJourney() {
       for (const jr of journeyRefs) {
         keys.add(jr);
         const cleanId = jr.split(":").pop();
-        if (cleanId) keys.add(cleanId);
+        if (cleanId) {
+          keys.add(cleanId);
+          const trainNo = cleanId.match(/^(\d+)_/)?.[1];
+          if (trainNo) keys.add(`TRAIN:${trainNo}`);
+        }
       }
 
       for (const key of keys) {
@@ -219,8 +223,11 @@ function extractVehicleRefs(call, siriMap) {
   const refs = new Set();
   const raw = call?.serviceJourney?.id || "";
   const cleanId = raw.split(":").pop();
+  const trainNo = cleanId?.match(/^(\d+)_/)?.[1];
 
-  for (const key of [raw, cleanId]) {
+  const lookupKeys = [raw, cleanId, trainNo ? `TRAIN:${trainNo}` : null];
+
+  for (const key of lookupKeys) {
     if (!key || !siriMap) continue;
     const mapped = siriMap.get(key);
     if (mapped) {
