@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2027-01-01T14:07:51.131Z",
-  "source": "Entur Journey Planner v3 (GraphQL)",
+  "generatedAt": "2027-01-01T14:10:48.573Z",
+  "source": "Entur Journey Planner v3 (GraphQL arrivalDeparture: both)",
   "count": 15,
   "departures": [
     {
@@ -16,7 +16,8 @@
       "incomingFrom": null,
       "incomingAimedArrival": null,
       "incomingExpectedArrival": null,
-      "incomingDelayMin": null
+      "incomingDelayMin": null,
+      "incomingMatchType": null
     },
     {
       "station": "OSL",
@@ -31,7 +32,8 @@
       "incomingFrom": null,
       "incomingAimedArrival": null,
       "incomingExpectedArrival": null,
-      "incomingDelayMin": null
+      "incomingDelayMin": null,
+      "incomingMatchType": null
     },
     {
       "station": "ANB",
@@ -46,7 +48,8 @@
       "incomingFrom": null,
       "incomingAimedArrival": null,
       "incomingExpectedArrival": null,
-      "incomingDelayMin": null
+      "incomingDelayMin": null,
+      "incomingMatchType": null
     },
     {
       "station": "ANB",
@@ -61,7 +64,8 @@
       "incomingFrom": null,
       "incomingAimedArrival": null,
       "incomingExpectedArrival": null,
-      "incomingDelayMin": null
+      "incomingDelayMin": null,
+      "incomingMatchType": null
     },
     {
       "station": "OSL",
@@ -76,7 +80,8 @@
       "incomingFrom": null,
       "incomingAimedArrival": null,
       "incomingExpectedArrival": null,
-      "incomingDelayMin": null
+      "incomingDelayMin": null,
+      "incomingMatchType": null
     },
     {
       "station": "ANB",
@@ -91,7 +96,8 @@
       "incomingFrom": null,
       "incomingAimedArrival": null,
       "incomingExpectedArrival": null,
-      "incomingDelayMin": null
+      "incomingDelayMin": null,
+      "incomingMatchType": null
     },
     {
       "station": "ANB",
@@ -106,7 +112,8 @@
       "incomingFrom": null,
       "incomingAimedArrival": null,
       "incomingExpectedArrival": null,
-      "incomingDelayMin": null
+      "incomingDelayMin": null,
+      "incomingMatchType": null
     },
     {
       "station": "OSL",
@@ -121,7 +128,8 @@
       "incomingFrom": null,
       "incomingAimedArrival": null,
       "incomingExpectedArrival": null,
-      "incomingDelayMin": null
+      "incomingDelayMin": null,
+      "incomingMatchType": null
     },
     {
       "station": "ANB",
@@ -136,7 +144,8 @@
       "incomingFrom": null,
       "incomingAimedArrival": null,
       "incomingExpectedArrival": null,
-      "incomingDelayMin": null
+      "incomingDelayMin": null,
+      "incomingMatchType": null
     },
     {
       "station": "ANB",
@@ -151,7 +160,8 @@
       "incomingFrom": null,
       "incomingAimedArrival": null,
       "incomingExpectedArrival": null,
-      "incomingDelayMin": null
+      "incomingDelayMin": null,
+      "incomingMatchType": null
     },
     {
       "station": "OSL",
@@ -166,7 +176,8 @@
       "incomingFrom": null,
       "incomingAimedArrival": null,
       "incomingExpectedArrival": null,
-      "incomingDelayMin": null
+      "incomingDelayMin": null,
+      "incomingMatchType": null
     },
     {
       "station": "ANB",
@@ -181,7 +192,8 @@
       "incomingFrom": null,
       "incomingAimedArrival": null,
       "incomingExpectedArrival": null,
-      "incomingDelayMin": null
+      "incomingDelayMin": null,
+      "incomingMatchType": null
     },
     {
       "station": "ANB",
@@ -196,7 +208,8 @@
       "incomingFrom": null,
       "incomingAimedArrival": null,
       "incomingExpectedArrival": null,
-      "incomingDelayMin": null
+      "incomingDelayMin": null,
+      "incomingMatchType": null
     },
     {
       "station": "OSL",
@@ -211,7 +224,8 @@
       "incomingFrom": null,
       "incomingAimedArrival": null,
       "incomingExpectedArrival": null,
-      "incomingDelayMin": null
+      "incomingDelayMin": null,
+      "incomingMatchType": null
     },
     {
       "station": "ANB",
@@ -226,7 +240,8 @@
       "incomingFrom": null,
       "incomingAimedArrival": null,
       "incomingExpectedArrival": null,
-      "incomingDelayMin": null
+      "incomingDelayMin": null,
+      "incomingMatchType": null
     }
   ]
 }
