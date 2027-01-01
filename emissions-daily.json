@@ -1,7 +1,7 @@
 {
   "date": "2027-01-01",
   "timezone": "Europe/Oslo",
-  "generatedAt": "2027-01-01T12:56:55.730Z",
+  "generatedAt": "2027-01-01T13:01:42.100Z",
   "source": "Entur Journey Planner v3 + estimerte utslippsfaktorer (g CO2e/km)",
   "distanceKm": 28,
   "factorsGramsPerKm": {
@@ -53,6 +53,37 @@
       "co2eKg": 0
     }
   },
+  "bus": {
+    "summary": {
+      "departuresOperated": 34,
+      "departuresCancelled": 0,
+      "totalCo2eKg": 64.6
+    },
+    "regularity": {
+      "planned": 34,
+      "operated": 34,
+      "cancelled": 0,
+      "regularityPct": 100,
+      "totalCo2eKg": 64.6
+    },
+    "byLine": {
+      "126": {
+        "operated": 4,
+        "cancelled": 0,
+        "co2eKg": 7.6
+      },
+      "390": {
+        "operated": 30,
+        "cancelled": 0,
+        "co2eKg": 57
+      },
+      "390E": {
+        "operated": 0,
+        "cancelled": 0,
+        "co2eKg": 0
+      }
+    }
+  },
   "seenKeys": [
     "OSL|VYG:ServiceJourney:219_792519-R|2027-01-01T14:04:00+01:00",
     "OSL|VYG:ServiceJourney:221_792533-R|2027-01-01T15:04:00+01:00",
@@ -68,6 +99,40 @@
     "ANB|VYG:ServiceJourney:224_792593-R|2027-01-01T17:07:00+01:00",
     "ANB|VYG:ServiceJourney:225_792614-R|2027-01-01T17:36:00+01:00",
     "ANB|VYG:ServiceJourney:226_792636-R|2027-01-01T18:07:00+01:00",
-    "ANB|VYG:ServiceJourney:227_792658-R|2027-01-01T18:36:00+01:00"
+    "ANB|VYG:ServiceJourney:227_792658-R|2027-01-01T18:36:00+01:00",
+    "BUS_ANB|RUT:ServiceJourney:aab7aa69f445b8130b975292c827cf30|2027-01-01T14:15:00+01:00",
+    "BUS_ANB|RUT:ServiceJourney:f56cae657bc4e72ae9f8934bc44a4718|2027-01-01T14:45:00+01:00",
+    "BUS_ANB|INN:ServiceJourney:68053|2027-01-01T14:51:00+01:00",
+    "BUS_ANB|RUT:ServiceJourney:b75fb58accd6ac2cce69784d70b7649e|2027-01-01T15:15:00+01:00",
+    "BUS_ANB|RUT:ServiceJourney:66ee85d1a50d41dab1501f63d1afbc7f|2027-01-01T15:45:00+01:00",
+    "BUS_ANB|RUT:ServiceJourney:c7e2e2421e9c8ffaa99c989c33ecea7e|2027-01-01T16:15:00+01:00",
+    "BUS_ANB|RUT:ServiceJourney:07b889ba1b8c0a2132c0e61431c5468c|2027-01-01T16:45:00+01:00",
+    "BUS_ANB|RUT:ServiceJourney:270f1453db1bca2d5a8942c2cb910c5a|2027-01-01T17:15:00+01:00",
+    "BUS_ANB|INN:ServiceJourney:68054|2027-01-01T17:44:00+01:00",
+    "BUS_ANB|RUT:ServiceJourney:eac86cc267589deccf08e90762d80550|2027-01-01T17:45:00+01:00",
+    "BUS_ANB|RUT:ServiceJourney:afded25f4d5c7256fb4d811174c4315d|2027-01-01T18:15:00+01:00",
+    "BUS_ANB|RUT:ServiceJourney:feadc461391acbe8841aabd725c70b68|2027-01-01T18:45:00+01:00",
+    "BUS_TERM|RUT:ServiceJourney:c130b58b16339e188805b5f4fa4cc46f|2027-01-01T14:25:00+01:00",
+    "BUS_TERM|RUT:ServiceJourney:79cd3e95ba26da92e66b8889355c2566|2027-01-01T14:55:00+01:00",
+    "BUS_TERM|RUT:ServiceJourney:6778ec21d25aad13ee1ae7f36fc13cb1|2027-01-01T15:25:00+01:00",
+    "BUS_TERM|RUT:ServiceJourney:6f12071d4fda3ac95e4f475cb5a53164|2027-01-01T15:55:00+01:00",
+    "BUS_TERM|RUT:ServiceJourney:28eeac45046e9f8c2c2d26db839566b2|2027-01-01T16:25:00+01:00",
+    "BUS_TERM|INN:ServiceJourney:68064|2027-01-01T16:30:00+01:00",
+    "BUS_TERM|RUT:ServiceJourney:0e07aecf928e50363b168bb7ad5b3fc0|2027-01-01T16:55:00+01:00",
+    "BUS_TERM|RUT:ServiceJourney:414e0e45a4431500d22e902f68e8e6b4|2027-01-01T17:25:00+01:00",
+    "BUS_TERM|RUT:ServiceJourney:fbcfae421b41cc03ff5cc45c35427952|2027-01-01T17:55:00+01:00",
+    "BUS_TERM|RUT:ServiceJourney:9380ebd40f6e588107696d5793885c08|2027-01-01T18:25:00+01:00",
+    "BUS_TERM|RUT:ServiceJourney:e75b8c335b0a005b6f943c47de73c0d0|2027-01-01T18:55:00+01:00",
+    "BUS_CARL|RUT:ServiceJourney:0313d58bcdd48f669326d4b4c207283a|2027-01-01T14:04:00+01:00",
+    "BUS_CARL|RUT:ServiceJourney:c130b58b16339e188805b5f4fa4cc46f|2027-01-01T14:34:00+01:00",
+    "BUS_CARL|RUT:ServiceJourney:79cd3e95ba26da92e66b8889355c2566|2027-01-01T15:04:00+01:00",
+    "BUS_CARL|RUT:ServiceJourney:6778ec21d25aad13ee1ae7f36fc13cb1|2027-01-01T15:34:00+01:00",
+    "BUS_CARL|RUT:ServiceJourney:6f12071d4fda3ac95e4f475cb5a53164|2027-01-01T16:04:00+01:00",
+    "BUS_CARL|RUT:ServiceJourney:28eeac45046e9f8c2c2d26db839566b2|2027-01-01T16:34:00+01:00",
+    "BUS_CARL|INN:ServiceJourney:68064|2027-01-01T16:38:00+01:00",
+    "BUS_CARL|RUT:ServiceJourney:0e07aecf928e50363b168bb7ad5b3fc0|2027-01-01T17:04:00+01:00",
+    "BUS_CARL|RUT:ServiceJourney:414e0e45a4431500d22e902f68e8e6b4|2027-01-01T17:34:00+01:00",
+    "BUS_CARL|RUT:ServiceJourney:fbcfae421b41cc03ff5cc45c35427952|2027-01-01T18:04:00+01:00",
+    "BUS_CARL|RUT:ServiceJourney:9380ebd40f6e588107696d5793885c08|2027-01-01T18:34:00+01:00"
   ]
 }
