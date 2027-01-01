@@ -22,8 +22,9 @@
       --warn: #f59e0b;
       --bad: #ef4444;
       --bus: #eab308;
-      --r30: #16a34a;
-      --r31: #2563eb;
+      --train-hex: #1321A9;
+      --bus-390-hex: #75A300;
+      --bus-126-hex: #9799A3;
       --accent: #38bdf8;
     }
     *, *::before, *::after { box-sizing: border-box; }
@@ -72,6 +73,14 @@
     }
     #regLineToday { color: var(--text); font-weight: 600; }
     #regLineWeek { margin-top: 3px; }
+    #regNote {
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--line);
+      color: var(--muted);
+      font-size: 0.78rem;
+      line-height: 1.4;
+    }
     #globalAlerts {
       display: none;
       margin-bottom: 16px;
@@ -120,10 +129,11 @@
       display: inline-block; padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 0.8rem;
       color: #fff; margin-right: 6px;
     }
-    .badge.R30 { background: var(--r30); }
-    .badge.R31 { background: var(--r31); }
-    .badge.busline { background: #b45309; color: #fef3c7; }
-    .badge.other { background: #475569; }
+    .badge.R30, .badge.R31 { background: var(--train-hex); color: #fff; }
+    .badge.bus-390, .badge.bus-390E { background: var(--bus-390-hex); color: #111827; }
+    .badge.bus-126 { background: var(--bus-126-hex); color: #111827; }
+    .badge.busline { background: var(--bus-390-hex); color: #111827; }
+    .badge.other { background: #475569; color: #fff; }
     .badge.bus {
       display: inline-block; margin-top: 4px; padding: 2px 6px; border-radius: 5px;
       font-size: 0.72rem; font-weight: 700; background: var(--bus); color: #111827;
@@ -223,6 +233,7 @@
     <div id="regularityBox">
       <div id="regLineToday"></div>
       <div id="regLineWeek"></div>
+      <div id="regNote"></div>
     </div>
 
     <div id="globalAlerts" role="alert"></div>
@@ -697,11 +708,21 @@
     }
 
     function lineBadge(code, busReplacement) {
-      const isTrainLine = code === "R30" || code === "R31";
-      const cls = isTrainLine ? code : (mode === "bus" ? "busline" : "other");
+      const upper = (code || "").toUpperCase();
+      let cls = "other";
+      if (upper === "R30" || upper === "R31") {
+        cls = upper;
+      } else if (upper === "390" || upper === "390E") {
+        cls = `bus-${upper}`;
+      } else if (upper === "126") {
+        cls = "bus-126";
+      } else if (mode === "bus") {
+        cls = "busline";
+      }
+
       const label = code || (busReplacement ? "BUSS" : "?");
       const busTag = busReplacement ? `<div class="badge bus">BUSS FOR TOG</div>` : "";
-      return `<span class="badge ${cls}">${label}</span>${busTag}`;
+      return `<span class="badge ${cls}">${escapeHtml(label)}</span>${busTag}`;
     }
 
     function renderRows(containerId, bannerId, items, emptyText, stationSituations = []) {
@@ -858,7 +879,8 @@
       const box = document.getElementById("regularityBox");
       const todayEl = document.getElementById("regLineToday");
       const weekEl = document.getElementById("regLineWeek");
-      if (!box || !todayEl || !weekEl) return;
+      const noteEl = document.getElementById("regNote");
+      if (!box || !todayEl || !weekEl || !noteEl) return;
 
       try {
         const res = await fetchWithTimeout(`${EMISSIONS_JSON_URL}?t=${Date.now()}`, { cache: "no-store" }, 5000);
@@ -868,6 +890,9 @@
         if (data?.date !== today) return;
 
         const fmt = (n) => String(n).replace(".", ",");
+        const dist = data?.distanceKm ?? 28;
+        const fTrain = data?.factorsGramsPerKm?.train ?? 14;
+        const fBus = data?.factorsGramsPerKm?.bus ?? 68;
 
         if (mode === "bus") {
           const b = data?.bus?.regularity;
@@ -877,6 +902,7 @@
           }
           todayEl.textContent = `Buss-regularitet i dag (126, 390, 390E): ${fmt(b.regularityPct)} % (${b.operated}/${b.planned} avganger • ${b.cancelled} innstilt)`;
           weekEl.textContent = `Estimert utslipp buss i dag: ${fmt(b.totalCo2eKg)} kg CO₂e • Tog i dag: ${fmt(data?.regularity?.today?.totalCo2eKg ?? 0)} kg CO₂e`;
+          noteEl.textContent = `Om regnskapet: Estimert CO₂e per registrert avgang på strekningsreferanse ${dist} km (${fBus} g/km for buss, ${fTrain} g/km for tog). Teller avganger som har passert i Entur-oppdateringene (hvert 15. min) – ikke faktisk passasjerbelegg.`;
           box.style.display = "block";
           return;
         }
@@ -889,6 +915,7 @@
 
         todayEl.textContent = `Tog-regularitet i dag: ${fmt(t.regularityPct)} % (${t.trainOperated}/${t.planned} tog • ${t.cancelled} innstilt, ${t.busRepl} buss for tog)`;
         weekEl.textContent = `Siste ${w.daysCount} ${w.daysCount === 1 ? "dag" : "dager"}: ${fmt(w.regularityPct)} % (${w.trainOperated}/${w.planned} tog) • ${fmt(t.totalCo2eKg)} kg CO₂e i dag${busSuffix}`;
+        noteEl.textContent = `Om regnskapet: Ren tog-regularitet teller kun faktiske togavganger (innstilte tog og buss for tog trekker ned). CO₂e er et grovt estimat per avgang på ${dist} km (${fTrain} g/km for tog, ${fBus} g/km for buss for tog), akkumulert hvert 15. minutt.`;
         box.style.display = "block";
       } catch {
         // Skjul stille hvis emissions-daily.json ikke er generert ennå
