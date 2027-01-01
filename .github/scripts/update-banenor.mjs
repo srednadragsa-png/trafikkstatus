@@ -6,9 +6,9 @@ const SIRI_URL =
   "https://api.entur.io/realtime/v1/rest/et?datasetId=BNR";
 const CLIENT_NAME = process.env.ENTUR_CLIENT_NAME || "privat-aneby-togstatus";
 
-const OSLO_STOP_RE = /NSR:StopPlace:59872|Oslo S|\bOSL\b/i;
-const ANEBY_STOP_RE = /NSR:StopPlace:502|Åneby|\bANB\b/i;
-const TARGET_LINES = new Set(["R30", "R31"]);
+const OSLO_STOP_RE = /(?:StopPlace[:_]?|Quay[:_]?|NR:)?59872\b|oslo\s*s\b|\bosl\b/i;
+const ANEBY_STOP_RE = /(?:StopPlace[:_]?|Quay[:_]?|NR:)?502\b|åneby\b|\banb\b/i;
+const TARGET_LINE_RE = /^(?:R)?3[01](?:X|E)?$/i;
 
 function decodeXml(s) {
   return String(s || "")
@@ -21,14 +21,31 @@ function decodeXml(s) {
 }
 
 function getTag(block, tagName) {
-  const re = new RegExp(`<(?:[a-zA-Z0-9_-]+:)?${tagName}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/(?:[a-zA-Z0-9_-]+:)?${tagName}>`, "i");
+  const re = new RegExp(
+    `<(?:[a-zA-Z0-9_-]+:)?${tagName}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/(?:[a-zA-Z0-9_-]+:)?${tagName}>`,
+    "i"
+  );
   const m = block.match(re);
   return m ? decodeXml(m[1]) : "";
 }
 
 function getAllBlocks(xml, tagName) {
-  const re = new RegExp(`<(?:[a-zA-Z0-9_-]+:)?${tagName}(?:\\s[^>]*)?>[\\s\\S]*?<\\/(?:[a-zA-Z0-9_-]+:)?${tagName}>`, "gi");
+  const re = new RegExp(
+    `<(?:[a-zA-Z0-9_-]+:)?${tagName}(?:\\s[^>]*)?>[\\s\\S]*?<\\/(?:[a-zA-Z0-9_-]+:)?${tagName}>`,
+    "gi"
+  );
   return xml.match(re) || [];
+}
+
+function normalizeLineCode(raw) {
+  const tail = String(raw || "").split(":").pop().trim().toUpperCase();
+  return tail.replace(/\s+/g, "");
+}
+
+function isTargetLine(lineCode, lineRef) {
+  if (TARGET_LINE_RE.test(lineCode)) return true;
+  const refTail = normalizeLineCode(lineRef);
+  return TARGET_LINE_RE.test(refTail) || /(?:^|[:_-])R?3[01]\b/i.test(String(lineRef || ""));
 }
 
 function delayMinutes(aimedIso, expectedIso) {
@@ -48,15 +65,16 @@ function stationCodeOf(stopPointRef, stopPointName) {
 
 async function fetchSiriXml() {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const timer = setTimeout(() => controller.abort(), 20000);
   try {
     const res = await fetch(SIRI_URL, {
       headers: {
         "ET-Client-Name": CLIENT_NAME,
-        "Accept": "application/xml, text/xml"
+        "Accept": "application/xml, text/xml, application/json"
       },
       signal: controller.signal
     });
+    console.log(`SIRI HTTP ${res.status} fra ${SIRI_URL}`);
     if (!res.ok) throw new Error(`HTTP ${res.status} fra SIRI-ET (${SIRI_URL})`);
     return await res.text();
   } finally {
@@ -65,35 +83,67 @@ async function fetchSiriXml() {
 }
 
 async function main() {
-  const xml = await fetchSiriXml();
-  const journeys = getAllBlocks(xml, "EstimatedVehicleJourney");
+  const rawBody = await fetchSiriXml();
+  const preview = rawBody.slice(0, 350).replace(/\s+/g, " ");
+  console.log(`Payload lengde: ${rawBody.length} tegn | start: ${preview}`);
+
+  let journeys = getAllBlocks(rawBody, "EstimatedVehicleJourney");
+  if (!journeys.length) {
+    journeys = getAllBlocks(rawBody, "VehicleJourney");
+  }
+  console.log(`Fant ${journeys.length} journey-blokker.`);
+
+  const seenLines = new Map();
+  const seenStopRefs = new Map();
+  let matchedStationCalls = 0;
 
   const arrivalsByVehicle = new Map();
   const rawDepartures = [];
 
   for (const j of journeys) {
-    const line = getTag(j, "PublishedLineName") || getTag(j, "LineRef").split(":").pop() || "";
-    const lineCode = line.trim().toUpperCase();
-    const vehicleRef = getTag(j, "VehicleRef").trim();
+    const lineRef = getTag(j, "LineRef");
+    const pubLine = getTag(j, "PublishedLineName");
+    const lineCode = normalizeLineCode(pubLine || lineRef);
+    const vehicleRef = (getTag(j, "VehicleRef") || getTag(j, "FramedVehicleJourneyRef")).trim();
     const originName = getTag(j, "OriginName");
     const destinationName = getTag(j, "DestinationName");
     const journeyCancelled = /^true$/i.test(getTag(j, "Cancellation"));
 
-    const calls = getAllBlocks(j, "EstimatedCall");
+    if (lineCode) {
+      seenLines.set(lineCode, (seenLines.get(lineCode) || 0) + 1);
+    }
+
+    const calls = [
+      ...getAllBlocks(j, "EstimatedCall"),
+      ...getAllBlocks(j, "RecordedCall")
+    ];
     if (!calls.length) continue;
 
     for (const c of calls) {
       const stopRef = getTag(c, "StopPointRef");
       const stopName = getTag(c, "StopPointName");
       const station = stationCodeOf(stopRef, stopName);
+
+      if (stopRef && seenStopRefs.size < 40 && (station || /59872|502|oslo|åneby/i.test(`${stopRef} ${stopName}`))) {
+        const key = `${station || "?"}:${stopRef}:${stopName}`;
+        seenStopRefs.set(key, (seenStopRefs.get(key) || 0) + 1);
+      }
+
       if (!station) continue;
+      matchedStationCalls++;
 
       const aimedArr = getTag(c, "AimedArrivalTime");
       const expArr = getTag(c, "ExpectedArrivalTime") || aimedArr;
       const aimedDep = getTag(c, "AimedDepartureTime");
       const expDep = getTag(c, "ExpectedDepartureTime") || aimedDep;
-      const track = getTag(c, "DeparturePlatformName") || getTag(c, "ArrivalPlatformName") || "";
-      const callCancel = journeyCancelled || /cancelled/i.test(getTag(c, "DepartureStatus") || getTag(c, "ArrivalStatus"));
+      const track =
+        getTag(c, "DeparturePlatformName") ||
+        getTag(c, "ArrivalPlatformName") ||
+        getTag(c, "PlatformName") ||
+        "";
+      const callCancel =
+        journeyCancelled ||
+        /cancelled/i.test(getTag(c, "DepartureStatus") || getTag(c, "ArrivalStatus"));
 
       if (station === "OSL" && vehicleRef && (aimedArr || expArr)) {
         const arrList = arrivalsByVehicle.get(vehicleRef) || [];
@@ -108,10 +158,10 @@ async function main() {
         arrivalsByVehicle.set(vehicleRef, arrList);
       }
 
-      if (TARGET_LINES.has(lineCode) && (aimedDep || expDep)) {
+      if (isTargetLine(lineCode, lineRef) && (aimedDep || expDep)) {
         rawDepartures.push({
           station,
-          line: lineCode,
+          line: lineCode || "R30",
           aimed: aimedDep || expDep,
           expected: expDep || aimedDep,
           track,
@@ -123,6 +173,11 @@ async function main() {
     }
   }
 
+  const topLines = [...seenLines.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15);
+  console.log("Topp linjer i feed:", JSON.stringify(topLines));
+  console.log("Treff på OSL/ANB stopp-kall:", matchedStationCalls);
+  console.log("Eksempel stopp-refs:", JSON.stringify([...seenStopRefs.entries()].slice(0, 12)));
+
   const departures = rawDepartures
     .map((dep) => {
       let incoming = null;
@@ -133,7 +188,7 @@ async function main() {
           .filter((a) => {
             const arrMs = new Date(a.expectedArrival || a.aimedArrival).getTime();
             const diffMin = (depMs - arrMs) / 60000;
-            return diffMin >= 3 && diffMin <= 90;
+            return diffMin >= -5 && diffMin <= 120;
           })
           .sort((a, b) => new Date(b.expectedArrival) - new Date(a.expectedArrival));
         if (candidates.length) {
