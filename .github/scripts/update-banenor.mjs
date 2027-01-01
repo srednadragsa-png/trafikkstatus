@@ -404,6 +404,11 @@ async function main() {
   }
 
   // 3. Kjør 2-trinns kobling på alle Oslo S-avganger
+  const arrWithRef = osloArrivals.filter((a) => a.vehicleRefs.size > 0).length;
+const depWithRef = rawDepartures.filter((d) => d.station === "OSL" && d.vehicleRefs.size > 0).length;
+console.log(
+  `Omløp debug: arrWithRef=${arrWithRef}/${osloArrivals.length}, depWithRef=${depWithRef}/${rawDepartures.filter((d) => d.station === "OSL").length}`
+);
   const departures = rawDepartures
     .map((dep) => {
       const match =
