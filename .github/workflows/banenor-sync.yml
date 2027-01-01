@@ -1,4 +1,4 @@
-name: Sync Bane NOR SIRI
+name: Sync Bane NOR & Emissions
 
 on:
   schedule:
@@ -8,107 +8,45 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: banenor-sync
+  cancel-in-progress: true
+
 jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          python-version: "3.12"
-      - name: Fetch SIRI SM for OSL and write banenor.json
-        run: |
-          python - <<'EOF'
-          import datetime, json, urllib.request, xml.etree.ElementTree as ET
+          node-version: "22"
 
-          url = "https://siri.banenor.no/jbv/sm/stop-monitoring.xml?MonitoringRef=OSL&OperatorRef=VYG&PreviewInterval=PT240M"
-          req = urllib.request.Request(url, headers={"User-Agent": "privat-aneby-togstatus/1.0"})
-          with urllib.request.urlopen(req, timeout=30) as resp:
-              xml_bytes = resp.read()
+      - name: Update emissions-daily.json
+        env:
+          ENTUR_CLIENT_NAME: privat-aneby-togstatus
+        run: node .github/scripts/update-emissions.mjs
 
-          root = ET.fromstring(xml_bytes)
+      # Behold eller tilpass ditt eksisterende Bane NOR-steg her hvis du
+      # fortsatt oppdaterer banenor.json i samme workflow.
 
-          def local_name(tag):
-              return tag.split("}")[-1]
-
-          def find_text(parent, name):
-              for el in parent.iter():
-                  if local_name(el.tag) == name and (el.text or "").strip():
-                      return el.text.strip()
-              return ""
-
-          arrivals_by_vehicle = {}
-          departures = []
-
-          for visit in root.iter():
-              if local_name(visit.tag) != "MonitoredStopVisit":
-                  continue
-
-              journey = None
-              call = None
-              for child in visit:
-                  ln = local_name(child.tag)
-                  if ln == "MonitoredVehicleJourney":
-                      journey = child
-                  elif ln == "MonitoredCall":
-                      call = child
-
-              if journey is None or call is None:
-                  continue
-
-              line = find_text(journey, "PublishedLineName") or find_text(journey, "LineRef")
-              vehicle_ref = find_text(journey, "VehicleRef")
-              origin = find_text(journey, "OriginName")
-              dest = find_text(journey, "DestinationName")
-
-              aimed_arr = find_text(call, "AimedArrivalTime")
-              exp_arr = find_text(call, "ExpectedArrivalTime")
-              aimed_dep = find_text(call, "AimedDepartureTime")
-              exp_dep = find_text(call, "ExpectedDepartureTime")
-              track = find_text(call, "DeparturePlatformName") or find_text(call, "ArrivalPlatformName")
-              dep_status = find_text(call, "DepartureStatus").lower()
-              cancelled = "cancel" in dep_status
-
-              if vehicle_ref and (exp_arr or aimed_arr) and not (exp_dep or aimed_dep):
-                  arrivals_by_vehicle[vehicle_ref] = {
-                      "from": origin,
-                      "line": line,
-                      "expectedArrival": exp_arr or aimed_arr
-                  }
-
-              if exp_dep or aimed_dep:
-                  departures.append({
-                      "station": "OSL",
-                      "line": line,
-                      "vehicleRef": vehicle_ref,
-                      "destination": dest,
-                      "aimed": aimed_dep or aimed_arr,
-                      "expected": exp_dep or exp_arr,
-                      "track": track,
-                      "cancelled": cancelled,
-                  })
-
-          for d in departures:
-              vr = d.get("vehicleRef")
-              if vr and vr in arrivals_by_vehicle:
-                  d["incomingFrom"] = arrivals_by_vehicle[vr]["from"]
-                  d["incomingLine"] = arrivals_by_vehicle[vr]["line"]
-                  d["incomingExpectedArrival"] = arrivals_by_vehicle[vr]["expectedArrival"]
-
-          payload = {
-              "generatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-              "source": "Bane NOR SIRI SM (NLOD)",
-              "departures": departures[:300],
-          }
-          with open("banenor.json", "w", encoding="utf-8") as f:
-              json.dump(payload, f, ensure_ascii=False, indent=2)
-          EOF
-      - name: Commit if changed
+      - name: Commit and push changes
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add banenor.json
-          if ! git diff --staged --quiet; then
-            git commit -m "chore: update banenor.json"
-            git push
+
+          git add emissions-daily.json
+          if [ -f banenor.json ]; then
+            git add banenor.json
           fi
+
+          if git diff --staged --quiet; then
+            echo "Ingen endringer å committe."
+            exit 0
+          fi
+
+          git commit -m "chore: update emissions-daily.json"
+          git pull --rebase --autostash origin main
+          git push
