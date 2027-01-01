@@ -4,6 +4,9 @@ const OUT_FILE = "banenor.json";
 const GRAPHQL_URL =
   process.env.ENTUR_GRAPHQL_URL ||
   "https://api.entur.io/journey-planner/v3/graphql";
+const SIRI_ET_URL =
+  process.env.BANENOR_SIRI_URL ||
+  "https://api.entur.io/realtime/v1/rest/et?datasetId=VYG";
 const CLIENT_NAME =
   process.env.ENTUR_CLIENT_NAME || "privat-aneby-togstatus";
 
@@ -51,6 +54,56 @@ function findLastPassedStop(calls) {
   }
 
   return null;
+}
+
+async function fetchVehicleRefsByJourney() {
+  const map = new Map();
+  if (!SIRI_ET_URL) return map;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(SIRI_ET_URL, {
+      headers: {
+        "ET-Client-Name": CLIENT_NAME,
+        Accept: "application/xml, text/xml, application/json"
+      },
+      signal: controller.signal
+    });
+    if (!res.ok) return map;
+
+    const xml = await res.text();
+    const blocks =
+      xml.match(/<EstimatedVehicleJourney[\s\S]*?<\/EstimatedVehicleJourney>/g) || [];
+
+    for (const block of blocks) {
+      const journeyRef =
+        block.match(/<DatedVehicleJourneyRef>([^<]+)<\/DatedVehicleJourneyRef>/)?.[1] ||
+        block.match(
+          /<FramedVehicleJourneyRef>[\s\S]*?<DatedVehicleJourneyRef>([^<]+)<\/DatedVehicleJourneyRef>/
+        )?.[1];
+
+      const vehicleRefs = [
+        ...block.matchAll(/<VehicleRef[^>]*>([^<]+)<\/VehicleRef>/g)
+      ].map((m) => m[1].trim());
+
+      if (!journeyRef || !vehicleRefs.length) continue;
+
+      const cleanId = journeyRef.split(":").pop();
+      const keys = new Set([journeyRef, cleanId]);
+
+      for (const key of keys) {
+        if (!map.has(key)) map.set(key, new Set());
+        for (const v of vehicleRefs) map.get(key).add(v);
+      }
+    }
+  } catch {
+    // Faller trygt tilbake på track+time hvis SIRI ET feiler eller mangler
+  } finally {
+    clearTimeout(timer);
+  }
+
+  return map;
 }
 
 function buildQuery(stopId, limit, arrivalDeparture = "departures") {
@@ -139,12 +192,19 @@ function isTargetCall(call) {
   return TARGET_LINES.has(lineCode);
 }
 
-function extractVehicleRefs(call) {
+function extractVehicleRefs(call, siriMap) {
   const refs = new Set();
   const raw = call?.serviceJourney?.id || "";
-  if (raw && !raw.includes("ServiceJourney")) {
-    refs.add(raw);
+  const cleanId = raw.split(":").pop();
+
+  for (const key of [raw, cleanId]) {
+    if (!key || !siriMap) continue;
+    const mapped = siriMap.get(key);
+    if (mapped) {
+      for (const v of mapped) refs.add(v);
+    }
   }
+
   return refs;
 }
 
@@ -201,9 +261,10 @@ function matchIncomingTrain(dep, osloArrivals) {
 }
 
 async function main() {
-  const [osloBothCalls, anebyDepCalls] = await Promise.all([
+  const [osloBothCalls, anebyDepCalls, siriMap] = await Promise.all([
     fetchStopCalls(OSLO_ID, 250, "both"),
-    fetchStopCalls(ANEBY_ID, 80, "departures")
+    fetchStopCalls(ANEBY_ID, 80, "departures"),
+    fetchVehicleRefsByJourney()
   ]);
 
   const osloArrivals = [];
@@ -223,7 +284,7 @@ async function main() {
     const dest = String(c.destinationDisplay?.frontText || "").trim();
     const firstStop =
       sj?.estimatedCalls?.[0]?.quay?.stopPlace?.name || "";
-    const vehicleRefs = extractVehicleRefs(c);
+    const vehicleRefs = extractVehicleRefs(c, siriMap);
 
     // Inngående tog til Oslo S
     const aimedArr = c.aimedArrivalTime || c.expectedArrivalTime;
@@ -301,7 +362,7 @@ async function main() {
       cancelled: Boolean(c.cancellation),
       destination: String(c.destinationDisplay?.frontText || "").trim(),
       vehicleRef: sj?.id || null,
-      vehicleRefs: extractVehicleRefs(c)
+      vehicleRefs: extractVehicleRefs(c, siriMap)
     });
   }
 
@@ -335,7 +396,7 @@ async function main() {
 
   const payload = {
     generatedAt: new Date().toISOString(),
-    source: "Entur Journey Planner v3 (GraphQL arrivalDeparture: both)",
+    source: "Entur Journey Planner v3 (GraphQL arrivalDeparture: both) + SIRI ET",
     count: departures.length,
     departures
   };
@@ -345,7 +406,7 @@ async function main() {
   const anbCount = departures.filter((d) => d.station === "ANB").length;
   const withIncoming = departures.filter((d) => d.incomingExpectedArrival).length;
   console.log(
-    `Skrev ${OUT_FILE}: ${departures.length} avganger (OSL: ${oslCount}, ANB: ${anbCount}, ankomster: ${osloArrivals.length}, med innkommende: ${withIncoming}).`
+    `Skrev ${OUT_FILE}: ${departures.length} avganger (OSL: ${oslCount}, ANB: ${anbCount}, ankomster: ${osloArrivals.length}, med innkommende: ${withIncoming}, siriRefs: ${siriMap.size}).`
   );
 }
 
