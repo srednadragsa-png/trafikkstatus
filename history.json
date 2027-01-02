@@ -1,13 +1,40 @@
 {
-  "updatedAt": "2027-01-02T14:01:25.520Z",
+  "updatedAt": "2027-01-02T14:40:35.152Z",
   "summary": {
-    "total": 48,
-    "onTime": 48,
+    "total": 51,
+    "onTime": 51,
     "delayed": 0,
     "cancelled": 0,
     "onTimePct": 100
   },
   "entries": [
+    {
+      "recordedAt": "2027-01-02T14:40:35.152Z",
+      "station": "ANB",
+      "line": "R31",
+      "aimed": "2027-01-02T20:36:00+01:00",
+      "expected": "2027-01-02T20:36:00+01:00",
+      "delayMin": 0,
+      "cancelled": false
+    },
+    {
+      "recordedAt": "2027-01-02T14:40:35.152Z",
+      "station": "ANB",
+      "line": "R31",
+      "aimed": "2027-01-02T20:07:00+01:00",
+      "expected": "2027-01-02T20:07:00+01:00",
+      "delayMin": 0,
+      "cancelled": false
+    },
+    {
+      "recordedAt": "2027-01-02T14:40:35.152Z",
+      "station": "OSL",
+      "line": "R31",
+      "aimed": "2027-01-02T20:04:00+01:00",
+      "expected": "2027-01-02T20:04:00+01:00",
+      "delayMin": 0,
+      "cancelled": false
+    },
     {
       "recordedAt": "2027-01-02T14:01:25.520Z",
       "station": "ANB",
