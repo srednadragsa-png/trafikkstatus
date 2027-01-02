@@ -1,7 +1,7 @@
 {
   "date": "2027-01-02",
   "timezone": "Europe/Oslo",
-  "generatedAt": "2027-01-02T05:22:48.435Z",
+  "generatedAt": "2027-01-02T06:02:06.624Z",
   "source": "Entur Journey Planner v3 + estimerte utslippsfaktorer (g CO2e/km)",
   "distanceKm": 28,
   "factorsGramsPerKm": {
@@ -10,10 +10,10 @@
     "petrolCar": 175
   },
   "summary": {
-    "departuresOperated": 16,
+    "departuresOperated": 17,
     "departuresCancelled": 0,
     "replacementBusDepartures": 0,
-    "totalCo2eKg": 6.4,
+    "totalCo2eKg": 6.8,
     "referencePerPassengerReturnKg": {
       "train": 0.8,
       "petrolCar": 9.8
@@ -21,17 +21,17 @@
   },
   "regularity": {
     "today": {
-      "planned": 16,
-      "trainOperated": 16,
+      "planned": 17,
+      "trainOperated": 17,
       "cancelled": 0,
       "busRepl": 0,
       "regularityPct": 100,
-      "totalCo2eKg": 6.4
+      "totalCo2eKg": 6.8
     },
     "last7Days": {
       "daysCount": 2,
-      "planned": 46,
-      "trainOperated": 46,
+      "planned": 47,
+      "trainOperated": 47,
       "regularityPct": 100
     }
   },
@@ -53,9 +53,9 @@
       "co2eKg": 0
     },
     "R31": {
-      "operated": 16,
+      "operated": 17,
       "cancelled": 0,
-      "co2eKg": 6.4
+      "co2eKg": 6.8
     },
     "busReplacement": {
       "operated": 0,
@@ -65,16 +65,16 @@
   },
   "bus": {
     "summary": {
-      "departuresOperated": 51,
+      "departuresOperated": 59,
       "departuresCancelled": 0,
-      "totalCo2eKg": 96.9
+      "totalCo2eKg": 112.1
     },
     "regularity": {
-      "planned": 51,
-      "operated": 51,
+      "planned": 59,
+      "operated": 59,
       "cancelled": 0,
       "regularityPct": 100,
-      "totalCo2eKg": 96.9
+      "totalCo2eKg": 112.1
     },
     "byLine": {
       "126": {
@@ -83,9 +83,9 @@
         "co2eKg": 1.9
       },
       "390": {
-        "operated": 50,
+        "operated": 58,
         "cancelled": 0,
-        "co2eKg": 95
+        "co2eKg": 110.2
       },
       "390E": {
         "operated": 0,
@@ -161,6 +161,15 @@
     "BUS_CARL|RUT:ServiceJourney:c1883a8b84ffc23feb66abab5e6334c4|2027-01-02T10:34:00+01:00",
     "BUS_CARL|RUT:ServiceJourney:329b22ee68c079818101af7a2de8a817|2027-01-02T10:49:00+01:00",
     "BUS_CARL|RUT:ServiceJourney:94bca3cd6e7c7bedd377034605ea09ec|2027-01-02T11:04:00+01:00",
-    "BUS_CARL|RUT:ServiceJourney:9a5f7df8370c2e1943a567911beec327|2027-01-02T11:19:00+01:00"
+    "BUS_CARL|RUT:ServiceJourney:9a5f7df8370c2e1943a567911beec327|2027-01-02T11:19:00+01:00",
+    "ANB|VYG:ServiceJourney:213_792460-R|2027-01-02T11:36:00+01:00",
+    "BUS_ANB|RUT:ServiceJourney:1eea3b378d92c971aaeb4321b2550a74|2027-01-02T11:30:00+01:00",
+    "BUS_ANB|RUT:ServiceJourney:c9d995af459d1f185da10aaaa88021d9|2027-01-02T11:45:00+01:00",
+    "BUS_ANB|RUT:ServiceJourney:548203ba7a6162ddd12acd50d138cfa7|2027-01-02T12:00:00+01:00",
+    "BUS_TERM|RUT:ServiceJourney:05e02da2211876b5f265fa2a027b080a|2027-01-02T11:25:00+01:00",
+    "BUS_TERM|RUT:ServiceJourney:5287e7808a44bd3697eefe916d333aca|2027-01-02T11:40:00+01:00",
+    "BUS_TERM|RUT:ServiceJourney:7731202693c110bf6ec5a4a05b21efa5|2027-01-02T11:55:00+01:00",
+    "BUS_CARL|RUT:ServiceJourney:05e02da2211876b5f265fa2a027b080a|2027-01-02T11:34:00+01:00",
+    "BUS_CARL|RUT:ServiceJourney:5287e7808a44bd3697eefe916d333aca|2027-01-02T11:49:00+01:00"
   ]
 }
