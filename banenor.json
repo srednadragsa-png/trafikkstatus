@@ -1,6 +1,24 @@
 {
-  "generatedAt": "2027-01-01T23:55:25.033Z",
+  "generatedAt": "2027-01-02T00:25:41.241Z",
   "source": "Entur Journey Planner v3 (GraphQL arrivalDeparture: both) + SIRI ET",
-  "count": 0,
-  "departures": []
+  "count": 1,
+  "departures": [
+    {
+      "station": "ANB",
+      "line": "R31",
+      "aimed": "2027-01-02T06:07:00+01:00",
+      "expected": "2027-01-02T06:07:00+01:00",
+      "track": "2",
+      "cancelled": false,
+      "destination": "Oslo S",
+      "vehicleRef": "VYG:ServiceJourney:202-JAH_792415-R",
+      "incomingLine": null,
+      "incomingFrom": null,
+      "incomingLastPassed": null,
+      "incomingAimedArrival": null,
+      "incomingExpectedArrival": null,
+      "incomingDelayMin": null,
+      "incomingMatchType": null
+    }
+  ]
 }
